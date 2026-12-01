@@ -14,6 +14,23 @@
 # One-time setup on the VM: docker network create web-edge
 name: wheyproof
 
+# Size cap for the container logs (docker logs). Docker's json-file default is
+# unlimited: on 1 Dec 2026 the US backend's log was 1.29 GB after 6.3 days
+# (UK 232 MB), and only a deploy reset it by recreating the container. 99% of
+# the bytes were EF Core's per-query SQL log, now muted in production
+# (appsettings.Production.json). When the cap is reached the oldest part is
+# deleted: 4 x 50 MB, at most 200 MB per container.
+#
+# ONLY on the four app services, which every deploy recreates anyway. On db it
+# would change the service config, and deploy.sh's "docker compose up -d --wait
+# db" would then recreate the database container that WheyProof US, UK and
+# CoffeeProof share. db's own log stayed at a few MB over months.
+x-log-limit: &log-limit
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "4"
+
 services:
   # initdb arguments match the Turkish database (builtin locale C.UTF-8): a
   # different collation would silently change text ordering and index layout.
@@ -54,6 +71,7 @@ services:
   wheyproof-backend:
     build: ./backend
     restart: unless-stopped
+    logging: *log-limit
     # Site total capped at 1.5 cores / 4 GB (scripts/wheyproof.slice).
     cgroup_parent: wheyproof.slice
     # Non-root user (Dockerfile), no kernel capabilities, and no privilege
@@ -166,6 +184,7 @@ services:
   wheyproof-frontend:
     build: ./frontend
     restart: unless-stopped
+    logging: *log-limit
     # Site total capped at 1.5 cores / 4 GB (scripts/wheyproof.slice).
     cgroup_parent: wheyproof.slice
     security_opt:
@@ -201,6 +220,7 @@ services:
   wheyproof-uk-backend:
     build: ./backend
     restart: unless-stopped
+    logging: *log-limit
     cgroup_parent: wheyproof.slice
     security_opt:
       - no-new-privileges:true
@@ -297,6 +317,7 @@ services:
       args:
         BUILD_SCRIPT: build:uk
     restart: unless-stopped
+    logging: *log-limit
     cgroup_parent: wheyproof.slice
     security_opt:
       - no-new-privileges:true
