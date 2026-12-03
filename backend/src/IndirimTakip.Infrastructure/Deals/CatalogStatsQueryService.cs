@@ -47,7 +47,8 @@ public sealed class CatalogStatsQueryService(AppDbContext db)
                 // ignored the signal (see Product.ContentUpdatedAt).
                 p.ContentUpdatedAt
                     ?? p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).Select(ph => ph.ScrapedAt).FirstOrDefault(),
-                p.Description != null || p.NutritionJson != null))
+                p.Description != null || p.NutritionJson != null,
+                p.PriceHistories.Select(ph => ph.Price).Distinct().Count() > 1))
             .AsNoTracking()
             .ToListAsync(cancellationToken);
     }

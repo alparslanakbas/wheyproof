@@ -88,4 +88,9 @@ public record DealDto(
     int? CanonicalProductId = null,
     // Tracking start if the current price is the lowest we have seen since tracking started, otherwise NULL.
     // The step above the "Lowest in 30 days" badge (it requires IsAtThirtyDayLow), see TrackedLow.
-    DateTimeOffset? LowestSince = null);
+    DateTimeOffset? LowestSince = null,
+    // Only from the single-product endpoint (NULL in lists): whether the product has had more than one price.
+    // The product page asks to be indexed only when it has (4 Dec 2026). Search impressions fell from ~1,200
+    // a day to near zero on 25 Oct and stayed there; on 24 Oct only 984 of the 5,579 listed products had ever
+    // shown a price change, so most product pages were a flat line beside the store's own page.
+    bool? PriceMoved = null);

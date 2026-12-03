@@ -112,6 +112,8 @@ interface SitemapEntry {
   // Product.ContentUpdatedAt.
   lastModifiedAt: string;
   hasReviewContent: boolean;
+  // The product has had more than one price: only then is its page indexed.
+  priceMoved: boolean;
 }
 
 interface FilterOptions {
@@ -145,7 +147,17 @@ const MIN_PRODUCTS_FOR_SITEMAP = 3;
 // is unchanged, so the Search Console/Bing registrations and robots.txt keep
 // working, and the URLs inside are exactly the same. Brand pages and brand ×
 // category pages are separate parts because they perform very differently.
-const SITEMAP_PARTS = ['products', 'reviews', 'brands', 'brand-categories', 'categories', 'comparisons', 'guides', 'pages'] as const;
+const SITEMAP_PARTS = [
+  'products',
+  'flat-products',
+  'reviews',
+  'brands',
+  'brand-categories',
+  'categories',
+  'comparisons',
+  'guides',
+  'pages',
+] as const;
 type SitemapPart = (typeof SITEMAP_PARTS)[number];
 
 // Parts still served at their address but left out of the index. The review
@@ -154,8 +166,13 @@ type SitemapPart = (typeof SITEMAP_PARTS)[number];
 // the site far less. It already knows /sitemap-reviews.xml, so the part keeps
 // answering, with every page dated the day it turned noindex, to ask for that
 // crawl sooner. Remove it (and this list) once the reviews have left the index.
-const UNLISTED_PARTS: readonly SitemapPart[] = ['reviews'];
+//
+// flat-products, the same way: the product pages whose price hasn't moved say
+// noindex since 4 Dec 2026 (deals-list.ts). Its address is new, so it has to
+// be submitted in Search Console to be read.
+const UNLISTED_PARTS: readonly SitemapPart[] = ['reviews', 'flat-products'];
 const REVIEWS_NOINDEX_SINCE = '2026-11-24T00:00:00.000Z';
+const FLAT_PRODUCTS_NOINDEX_SINCE = '2026-12-04T00:00:00.000Z';
 
 interface SitemapPartContent {
   urls: string;
@@ -184,10 +201,19 @@ async function sitemapParts(origin: string): Promise<Record<SitemapPart, Sitemap
   const articles = (await articlesResponse.json()) as ArticleSitemapEntry[];
   const brandCategoryPairs = (await pairsResponse.json()) as BrandCategoryPair[];
 
-  const productUrls = products
+  // Only the product pages that ask to be indexed: their price has moved.
+  const movedProducts = products.filter((p) => p.priceMoved);
+  const productUrls = movedProducts
     .map(
       (p) =>
         `<url><loc>${origin}/product/${p.id}/${slugify(p.name)}</loc><lastmod>${new Date(p.lastModifiedAt).toISOString()}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`,
+    )
+    .join('');
+  const flatProductUrls = products
+    .filter((p) => !p.priceMoved)
+    .map(
+      (p) =>
+        `<url><loc>${origin}/product/${p.id}/${slugify(p.name)}</loc><lastmod>${FLAT_PRODUCTS_NOINDEX_SINCE}</lastmod></url>`,
     )
     .join('');
 
@@ -290,7 +316,8 @@ async function sitemapParts(origin: string): Promise<Record<SitemapPart, Sitemap
       .join('');
 
   return {
-    products: { urls: productUrls, lastmod: newest(products.map((p) => p.lastModifiedAt)) },
+    products: { urls: productUrls, lastmod: newest(movedProducts.map((p) => p.lastModifiedAt)) },
+    'flat-products': { urls: flatProductUrls, lastmod: null },
     reviews: { urls: reviewUrls, lastmod: newest(products.filter((p) => p.hasReviewContent).map((p) => p.lastModifiedAt)) },
     brands: { urls: brandUrls, lastmod: null },
     'brand-categories': { urls: brandCategoryUrls, lastmod: null },

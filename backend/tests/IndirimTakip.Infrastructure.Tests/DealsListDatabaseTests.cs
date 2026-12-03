@@ -428,6 +428,23 @@ public class DealsListDatabaseTests(DealsListDatabase data) : IClassFixture<Deal
         Assert.Equal(firstScrape, page!.LowestSince);
     }
 
+    // Indexing (4 Dec 2026): a product page asks to be indexed only once its price has moved. The sitemap
+    // entry and the product page carry the same flag; one price so far is a flat line, however long it lasted.
+    [DatabaseFact]
+    public async Task Sitemap_and_product_page_flag_only_products_whose_price_moved()
+    {
+        await using var db = data.Context();
+        var entries = await new CatalogStatsQueryService(db).GetSitemapEntriesAsync();
+        var moved = entries.Single(e => e.Name == "Naked EAA");   // $25, then $28
+        var flat = entries.Single(e => e.Name == "Vitamin C");    // $12 only
+        Assert.True(moved.PriceMoved);
+        Assert.False(flat.PriceMoved);
+
+        var service = Service(db);
+        Assert.True((await service.GetProductByIdAsync(moved.Id))!.PriceMoved);
+        Assert.False((await service.GetProductByIdAsync(flat.Id))!.PriceMoved);
+    }
+
     [DatabaseFact]
     public async Task Uppercase_search_matches_lowercase()
     {

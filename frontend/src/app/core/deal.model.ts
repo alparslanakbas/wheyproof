@@ -53,4 +53,8 @@ export interface Deal {
   // records, so there these keep their defaults.
   isStale?: boolean;
   replacementProductId?: number | null;
+  // Only from the single-product endpoint: whether the product has had more
+  // than one price. The product page asks to be indexed only when it has
+  // (4 Dec 2026, see the backend's DealDto.PriceMoved).
+  priceMoved?: boolean;
 }

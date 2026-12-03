@@ -474,7 +474,9 @@ internal static class AdminCatalogEndpoints
             var entries = await catalog.GetSitemapEntriesAsync(ct);
 
             var urls = new List<string> { frontendBaseUrl };
-            urls.AddRange(entries.Select(e => $"{frontendBaseUrl}/product/{e.Id}/{Slugifier.Slugify(e.Name)}"));
+            // Only the product pages that ask to be indexed (their price has moved, see DealDto.PriceMoved).
+            urls.AddRange(entries.Where(e => e.PriceMoved)
+                .Select(e => $"{frontendBaseUrl}/product/{e.Id}/{Slugifier.Slugify(e.Name)}"));
 
             var sent = await indexNow.SubmitAsync(urls, ct);
             return Results.Ok(new { submitted = sent, total = urls.Count });
