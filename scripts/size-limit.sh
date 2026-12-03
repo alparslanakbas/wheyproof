@@ -22,8 +22,9 @@ declare -A CEILING=(
   # deals-list: +2 lines (31 Oct), SSR 503 when the list fails (the cache kept the 200 error page).
   [frontend/src/app/deals-list/deals-list.ts]=991
   # DealsQueryService: +4 lines (17 Nov), brand x category pairs follow the brand page's own-store
-  # rule; counting every seller put empty pages (404) in the sitemap.
-  [backend/src/IndirimTakip.Infrastructure/Deals/DealsQueryService.cs]=786
+  # rule; counting every seller put empty pages (404) in the sitemap. +4 lines (4 Dec): the product
+  # page's index flag (DealDto.PriceMoved), computed only by the single-product query.
+  [backend/src/IndirimTakip.Infrastructure/Deals/DealsQueryService.cs]=790
 )
 
 # The list is taken into a variable FIRST: set -e doesn't see the exit code of

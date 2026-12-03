@@ -347,12 +347,10 @@ export class DealsList implements OnInit {
         // signal is the JSON-LD Product/Offer below.
         ogType: 'website',
         ogImage: deal.imageUrl ?? undefined,
-        // A product the store stopped returning, with no current replacement:
-        // the page keeps working (its price history still has value and shared
-        // links do not break) but stays out of the index, since no list links
-        // to it any more. Likewise a product whose price hasn't moved yet: its
-        // history is a flat line beside the store's own page (4 Dec 2026); it
-        // joins the index on its own once the price changes.
+        // Out of the index, the page still working: a product the store stopped
+        // returning (no list links to it any more), and one whose price hasn't
+        // moved yet (4 Dec 2026: a flat line beside the store's own page; it
+        // joins the index on its own once the price changes).
         noIndex: deal.isStale === true || deal.priceMoved === false,
       });
 

@@ -420,9 +420,8 @@ public partial class DealsQueryService(
             dto = dto with { CanonicalProductId = mainId };
 
         // Indexing (see DealDto.PriceMoved): two distinct prices are enough, so the query stops there.
-        var priceMoved = await db.PriceHistories.AsNoTracking().Where(ph => ph.ProductId == productId)
-            .Select(ph => ph.Price).Distinct().Take(2).CountAsync(cancellationToken) > 1;
-        dto = dto with { PriceMoved = priceMoved };
+        dto = dto with { PriceMoved = await db.PriceHistories.AsNoTracking().Where(ph => ph.ProductId == productId)
+            .Select(ph => ph.Price).Distinct().Take(2).CountAsync(cancellationToken) > 1 };
 
         // This endpoint is DELIBERATELY exempt from the lists' frozen-product
         // filter (so a directly shared link doesn't break). But that lets a record
