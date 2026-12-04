@@ -221,6 +221,15 @@ public static class ShopifyStores
             {
                 "weight-loss-test", "subscription-only-liquid-l-carnitine-3000-metabolism-energy-support",
             }),
+        // Added 2026-12-05, the rest of the backlog, measured the same way. Tailwind's own products don't fit our
+        // categories: "Endurance Fuel", its main line, has none, and "High Carb Fuel" (an endurance carb drink) reads
+        // as a mass gainer through "carb", next to its "Beta (Internal)" and partner-only listings and its bottles
+        // and starter kits. Only the electrolyte line, correctly filed under hydration, is taken.
+        new("Tailwind Nutrition", "https://tailwindnutrition.com",
+            OnlyCategories: new HashSet<string>(StringComparer.Ordinal) { "hydration" }),
+        // Six products, all real: its three uncategorised ones are a carb-electrolyte drink in two strengths and
+        // a recovery drink; the bottles, shirts, hat and gift card are already dropped.
+        new("Osmo Nutrition", "https://osmonutrition.com"),
 
         // ---- UK SECTION (www.wheyproof.com/uk) ----------------------------
         // Scraped only by the UK instance (Market:Code=UK), priced in GBP.
@@ -299,6 +308,16 @@ public static class ShopifyStores
         // (measured through the real scraper, 2026-09-19).
         new("Bodybuilding Warehouse", "https://bodybuildingwarehouse.co.uk", IsRetailer: true,
             OnlyCategories: SportCategories, Market: SiteMarket.Uk),
+        // Added 2026-12-05 from the backlog. Protein World's own currency is GBP: its US prices are conversions
+        // rounded to whole dollars ($24 for £18, $40 for £30, a ratio of 1.33 throughout), which would move with
+        // the exchange rate and read as price changes, so it is listed in the UK only. All 15 rows are real.
+        new("Protein World", "https://www.proteinworld.com", Market: SiteMarket.Uk),
+        // Not a multi-brand retailer, as the backlog guessed: its 177 products are its own brand and its "SN CLO."
+        // clothing (dropped). Categorised products only: the uncategorised ones include lab test kits (food
+        // sensitivity panels up to £914.99, DNA, microbiome and toxin tests), caps and a padlock. The cortisol
+        // saliva test reads as a vitamin through "melatonin" and is skipped by handle.
+        new("Supplement Needs", "https://www.supplementneeds.co.uk", OnlyCategories: AnyCategory, Market: SiteMarket.Uk,
+            SkipHandles: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cortisol-profile-with-melatonin-am-and-pm" }),
     ];
 
     /// <summary>Every Shopify host we read, both markets (for signing).</summary>
