@@ -47,4 +47,19 @@ public class ShopifyOnlyHandlesTests
         Assert.Single(ShopifyStoreScraper.ToScrapedProducts(
             Product("Nutricost BCAA Powder", "bcaa-powder", "Amino Acids", 24.95m), other, null));
     }
+
+    // Cutler (2026-12-04): a published test listing and a subscription-only copy are skipped by handle; the
+    // store's other products, and other stores' products with the same words, are not.
+    [Fact]
+    public void Skipped_handles_are_left_out_and_nothing_else()
+    {
+        var cutler = ShopifyStores.All.Single(s => s.BrandName == "Cutler Nutrition");
+
+        Assert.Empty(ShopifyStoreScraper.ToScrapedProducts(
+            Product("Weight Loss Test", "weight-loss-test", "", 129.97m), cutler, null));
+        Assert.Single(ShopifyStoreScraper.ToScrapedProducts(
+            Product("SCULPT Thermogenic SUPPLEMENT", "sculpt-thermogenic", "", 49.99m), cutler, null));
+        Assert.Single(ShopifyStoreScraper.ToScrapedProducts(
+            Product("Animal Test", "animal-test", "Testosterone", 54.99m), new ShopifyStore("Animal", "https://www.animalpak.com"), null));
+    }
 }

@@ -271,6 +271,8 @@ public sealed partial class ShopifyStoreScraper(
     {
         if (store.OnlyHandles is { } handles && !handles.Contains(product.Handle))
             yield break;
+        if (store.SkipHandles is { } skip && skip.Contains(product.Handle))
+            yield break;
 
         if (IsExcluded(product, store))
             yield break;

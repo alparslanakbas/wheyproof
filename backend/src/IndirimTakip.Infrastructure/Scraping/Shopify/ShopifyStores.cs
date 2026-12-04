@@ -34,10 +34,14 @@ namespace IndirimTakip.Infrastructure.Scraping.Shopify;
 /// scraped and goes stale like any other; it comes back when it is restocked
 /// (the 72-hour gap rule keeps its old price from making a fake discount).
 /// </param>
+/// <param name="SkipHandles">
+/// When set, these product handles are left out. For single listings no rule can
+/// name without hitting real products elsewhere, such as a store's own test product.
+/// </param>
 public sealed record ShopifyStore(
     string BrandName, string BaseUrl, bool IsRetailer = false, IReadOnlySet<string>? OnlyCategories = null,
     bool NutritionOnPage = false, IReadOnlySet<string>? OnlyHandles = null, SiteMarket? Market = null,
-    bool OnlyInStock = false)
+    bool OnlyInStock = false, IReadOnlySet<string>? SkipHandles = null)
 {
     public SiteMarket StoreMarket => Market ?? SiteMarket.Us;
 }
@@ -57,6 +61,13 @@ public static class ShopifyStores
         "hydration", "mass-gainers", "fat-burners", "protein-snacks",
         "energy-gels-drinks",
     };
+
+    /// <summary>
+    /// Every category, vitamins included: only the uncategorised products go. For
+    /// stores whose supplements are in scope but whose uncategorised products are
+    /// bundles, add-ons and merchandise (see the 2026-12-04 stores).
+    /// </summary>
+    public static readonly IReadOnlySet<string> AnyCategory = ProductAttributeParser.CategorySlugs;
 
     /// <summary>
     /// US shortlist, measured from the production server on 2026-09-11: every
@@ -187,6 +198,29 @@ public static class ShopifyStores
         // multi-product "Stack" bundles with no category of ours.
         new("1st Phorm", "https://1stphorm.com", OnlyCategories: SportCategories),
         new("RYSE", "https://rysesupps.com"),
+        // Added 2026-12-04 from the store backlog (in Sovrn's network). They waited for the Shopify bot
+        // registration, but on 2026-12-03 signed requests from the server read all six, and a new product
+        // is indexed only once its price moves, so new rows add no thin pages. Catalogs fetched signed from
+        // the server (all declare USD) and read through ToScrapedProducts + ScrapedProductGuard before adding.
+        // Only categorised products: the uncategorised ones are mostly bundles and add-ons (Cutler: "Priority
+        // Shipping", a 125-variant bundle, an autographed photo, an electric mixer; Driven: a yearly
+        // subscription; Transformation: an e-book), and Enhanced Labs' include 3-AD, GLP-1 and SLIN products.
+        // David Protein is the brand Bodybuilding.com created as "David Bar" (see BrandNameNormalizer).
+        new("David Bar", "https://davidprotein.com", OnlyCategories: AnyCategory),
+        // Sport categories only: its nine "vitamins" rows are free-trial and bonus variants of one greens powder.
+        new("Transformation Protein", "https://transformationprotein.com", OnlyCategories: SportCategories),
+        new("Driven Nutrition", "https://drivennutrition.net", OnlyCategories: AnyCategory),
+        new("Enhanced Labs", "https://enhancedlabs.com", OnlyCategories: AnyCategory),
+        // Its "Vintage" line has no category word in the names, so its creatine, carnitine and gainer rows come in.
+        new("Old School Labs", "https://shop.oldschoollabs.com", OnlyCategories: AnyCategory),
+        // Two listings left out by handle: "Weight Loss Test" ($129.97, no type, tags or description, a pre-workout's
+        // flavours: a test listing left published) and a "Subscription Only" copy of the carnitine at the same price.
+        // A title rule would also drop real products such as Animal's testosterone booster "Animal Test".
+        new("Cutler Nutrition", "https://jaycutler.com", OnlyCategories: AnyCategory,
+            SkipHandles: new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "weight-loss-test", "subscription-only-liquid-l-carnitine-3000-metabolism-energy-support",
+            }),
 
         // ---- UK SECTION (www.wheyproof.com/uk) ----------------------------
         // Scraped only by the UK instance (Market:Code=UK), priced in GBP.
