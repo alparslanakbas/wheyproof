@@ -24,8 +24,12 @@ namespace IndirimTakip.Infrastructure.Scraping;
 /// <c>@authority</c> and <c>signature-agent</c>, with <c>tag="web-bot-auth"</c> and a one-minute
 /// validity. <c>Signature-Agent</c> is a QUOTED https URL (a dictionary member such as
 /// <c>sig1="https://..."</c> fails). <c>keyid</c> is the JWK thumbprint (RFC 8037 A.3). The
-/// directory response is signed too (<c>tag="http-message-signatures-directory"</c>), over plain
-/// <c>@authority</c>: the guide's own limitations section says the <c>req</c> parameter breaks it.
+/// directory response is signed too (<c>tag="http-message-signatures-directory"</c>), over
+/// <c>"@authority";req</c>, the authority of the request it answers. It was plain <c>@authority</c>
+/// until 2026-12-12, from the guide's limitations section, which said <c>req</c> broke verification.
+/// Cloudflare's verified-bot review (BotBase, 2026-12-03) rejected that: each directory signature
+/// must cover <c>"@authority";req</c>. The old signature itself was valid (checked live over
+/// api.wheyproof.com); only the covered component differed.
 /// A crawler on the Shopify forum got 429 from Oracle while "signing": Shopify said its signature
 /// couldn't be verified, so these details are the difference between signed and not.
 ///
@@ -170,9 +174,11 @@ public sealed class WebBotAuth
             keys = new[] { new { kty = "OKP", crv = "Ed25519", kid = KeyId, x = PublicKey, use = "sig" } },
         });
         var created = time.GetUtcNow().ToUnixTimeSeconds();
-        var parameters = $"(\"@authority\");alg=\"ed25519\";created={created};expires={created + (long)DirectoryValidity.TotalSeconds}"
+        var parameters = $"(\"@authority\";req);alg=\"ed25519\";created={created};expires={created + (long)DirectoryValidity.TotalSeconds}"
                          + $";keyid=\"{KeyId}\";nonce=\"{Nonce()}\";tag=\"http-message-signatures-directory\"";
-        var signature = SignBase(key, SignatureBase([("@authority", authority.Trim().ToLowerInvariant())], parameters));
+        // RFC 9421 section 2.4: in a response, ;req names the request's component; the identifier keeps it.
+        var signatureBase = $"\"@authority\";req: {authority.Trim().ToLowerInvariant()}\n\"@signature-params\": {parameters}";
+        var signature = SignBase(key, signatureBase);
         return (json, $"sig1={parameters}", $"sig1=:{signature}:");
     }
 

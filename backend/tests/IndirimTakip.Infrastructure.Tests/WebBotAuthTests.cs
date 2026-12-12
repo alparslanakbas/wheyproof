@@ -128,10 +128,15 @@ public class WebBotAuthTests
         Assert.Contains("\"crv\":\"Ed25519\"", json);
         Assert.Contains($"\"kid\":\"{auth.KeyId}\"", json);
         Assert.DoesNotContain("\"d\"", json);
-        Assert.StartsWith("sig1=(\"@authority\");", input);
+        // Cloudflare's verified-bot review (2026-12-03) requires "@authority";req and integer created/expires.
+        Assert.StartsWith("sig1=(\"@authority\";req);", input);
         Assert.Contains(";tag=\"http-message-signatures-directory\"", input);
+        var created = long.Parse(Regex.Match(input, @";created=(\d+)").Groups[1].Value);
+        var expires = long.Parse(Regex.Match(input, @";expires=(\d+)").Groups[1].Value);
+        Assert.Equal(Time.GetUtcNow().ToUnixTimeSeconds(), created);
+        Assert.Equal(24 * 3600, expires - created);
 
-        var signatureBase = $"\"@authority\": api.wheyproof.com\n\"@signature-params\": {input["sig1=".Length..]}";
+        var signatureBase = $"\"@authority\";req: api.wheyproof.com\n\"@signature-params\": {input["sig1=".Length..]}";
         Assert.True(Verifies(auth.PublicKey!, signatureBase, Regex.Match(signature, "^sig1=:(.+):$").Groups[1].Value));
     }
 
