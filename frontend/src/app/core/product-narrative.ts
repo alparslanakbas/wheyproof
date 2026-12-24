@@ -52,7 +52,7 @@ function priceParagraph(deal: Deal, discountEventCount?: number): string {
     );
   } else {
     sentences.push(
-      `${name} is ${formatPrice(deal.currentPrice)} right now, the same as the usual price we measured, so there is no real drop at the moment.`,
+      `${name} is ${formatPrice(deal.currentPrice)} right now; by our own price history, that isn't a real discount.`,
     );
   }
 

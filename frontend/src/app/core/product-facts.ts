@@ -98,13 +98,16 @@ export function buildProductFacts(deal: Deal, discountEventCount?: number): Prod
     });
   }
 
-  facts.push({
-    label: 'Reference price we measured',
-    value:
-      deal.referencePrice > deal.currentPrice
-        ? `${formatPrice(deal.referencePrice)} — the current price is ${deal.discountPercent}% below it`
-        : `${formatPrice(deal.referencePrice)} — the current price is at the reference level`,
-  });
+  // With no drop the reference is just today's price (see the backend's PriceSummaryRefresher), so naming it as a
+  // price we measured would be wrong for a product that is under last week's price but was cheaper before that.
+  facts.push(
+    deal.referencePrice > deal.currentPrice
+      ? {
+          label: 'Reference price we measured',
+          value: `${formatPrice(deal.referencePrice)} — the current price is ${deal.discountPercent}% below it`,
+        }
+      : { label: 'Real discount', value: 'None right now, by our own price history' },
+  );
 
   if (deal.lowestSince) {
     facts.push({
