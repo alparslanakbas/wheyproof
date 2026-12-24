@@ -43,9 +43,10 @@ public sealed record CampaignSummary(
 /// </summary>
 /// <remarks>
 /// <b>In the US and UK this is OUR rule, not a legal standard</b>, and the page says so: neither market fixes the
-/// reference price as a 30-day low. It is stricter than the site's "real discount" label (today's price against
-/// the usual price: the highest price seen on at least 7 days in 30); on the Turkish data the label found 127 of
-/// 720 products discounted, this rule 32.
+/// reference price as a 30-day low. It is a little stricter than the site's "real discount" label: since
+/// 2026-12-24 both compare today's price with the lowest price of the 30 days before the discount, but the label
+/// needs that price on 7 different days and this rule on two. (The label used to take the HIGHEST price of a
+/// week; on the Turkish data it then found 127 of 720 products discounted, this rule 32.)
 ///
 /// <b>Rules, unchanged from the Turkish site where they were measured:</b>
 /// - The discount starts at the first observation of the uninterrupted run of today's price.

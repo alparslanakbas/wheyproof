@@ -10,7 +10,7 @@ public sealed record ValuePickDto(
     string? Seller,
     decimal CurrentPrice,
     decimal PricePerKg,
-    // The highest price of the last 30 days; the discount is measured against it.
+    // The usual price (see PriceSummaryRefresher); the discount is measured against it.
     decimal ReferencePrice,
     // Discount from our own price history (same calculation as DealDto); 0 if none.
     decimal DiscountPercent,

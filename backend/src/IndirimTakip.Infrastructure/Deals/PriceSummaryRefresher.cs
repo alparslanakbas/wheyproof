@@ -25,7 +25,7 @@ namespace IndirimTakip.Infrastructure.Deals;
 /// <c>days</c> other than 30, the query falls back to the old live calculation;
 /// that path stays on purpose.
 ///
-/// <b>REFERENCE PRICE = USUAL PRICE (2026-10-03).</b> The highest price seen on
+/// <b>REFERENCE PRICE = USUAL PRICE (2026-10-03; narrowed on 2026-12-24, below).</b> The highest price seen on
 /// at least <see cref="UsualPriceDays"/> DIFFERENT days in the window; if the
 /// current price is above it (a price rise) or there is none (a new product),
 /// the current price, so the discount is 0. It used to be the plain high, and a
@@ -41,6 +41,17 @@ namespace IndirimTakip.Infrastructure.Deals;
 /// reference live (the window's high) and all read this column now too,
 /// falling back to the live calculation while it's still empty (a new product).
 ///
+/// <b>A RETURN FROM A PRICE RISE IS NOT A DISCOUNT (2026-12-24).</b> The rule
+/// above took the HIGHEST price of a week, so any rise longer than a week became
+/// the usual price and going back to the old price showed as a "real drop":
+/// Bodybuilding.com's Signature CLA was $11.99 for 33 days, $19.99 for 19 days and
+/// $11.99 again, labelled "40%". The usual price is now the LOWEST price seen on at
+/// least <see cref="UsualPriceDays"/> different days in the 30 days BEFORE today's
+/// price began. The old rule stays as an upper bound, so the change only narrows:
+/// 69 labels became 62 in the US and 30 became 24 in the UK, and no unlabelled
+/// product gained one. A rise that lasts more than 23 days does become the usual
+/// price. Same rule as the Turkish site's, where it was measured first.
+///
 /// <b>FRESHNESS.</b> The reference price comes from a SLIDING 30-day window,
 /// so it changes even without a new scrape once an old point leaves the window.
 /// That's why it is recomputed after every scrape. The drift is at most one
@@ -55,8 +66,9 @@ public sealed class PriceSummaryRefresher(AppDbContext db, ILogger<PriceSummaryR
     public const int WindowDays = 30;
 
     /// <summary>
-    /// The least number of different days (UTC) a price must be seen in the window
-    /// to count as usual. The owner's decision: a week.
+    /// The least number of different days (UTC) a price must be seen to count as
+    /// usual, both in the window and in the 30 days before a drop. The owner's
+    /// decision: a week.
     /// </summary>
     public const int UsualPriceDays = 7;
 
@@ -84,7 +96,12 @@ public sealed class PriceSummaryRefresher(AppDbContext db, ILogger<PriceSummaryR
         // `segment`      : the first scrape after the last break longer than GapHours (NULL if none)
         // `price_window` : highest/lowest price of the last 30 days (after the break, if any)
         // `daily`        : on how many different days each price was seen in that span
-        // `usual`        : the highest price seen on at least UsualPriceDays days
+        // `usual`        : the highest price seen on at least UsualPriceDays days (the upper bound)
+        // `dropped`      : for products under that price, the last scrape at a price DIFFERENT from today's, the
+        //                  last moment before today's price began. Only the label's candidates are computed.
+        // `earlier`      : the lowest price seen on at least UsualPriceDays days in the WindowDays days up to that
+        //                  moment, so it can reach 60 days back from today. Points before a break in the window
+        //                  don't count (`segment`); an older break isn't looked at, it could only remove a label.
         // `whole`        : lowest price and first scrape of the whole history ("lowest since" badge, see TrackedLow).
         //                  Reads the whole table: 0.9 s on the US database, 0.2 s on the UK one (2026-10-20).
         //
@@ -132,6 +149,29 @@ public sealed class PriceSummaryRefresher(AppDbContext db, ILogger<PriceSummaryR
                 WHERE d.days >= @usualDays
                 GROUP BY d."ProductId"
             ),
+            dropped AS (
+                SELECT latest."ProductId", MAX(ph."ScrapedAt") AS last_other
+                FROM latest
+                JOIN usual ON usual."ProductId" = latest."ProductId" AND usual.price > latest."Price"
+                JOIN "PriceHistories" ph ON ph."ProductId" = latest."ProductId" AND ph."Price" <> latest."Price"
+                WHERE ph."ScrapedAt" >= @windowStart
+                GROUP BY latest."ProductId"
+            ),
+            earlier AS (
+                SELECT e."ProductId", MIN(e."Price") AS price
+                FROM (
+                    SELECT ph."ProductId", ph."Price"
+                    FROM dropped d
+                    JOIN segment s ON s."ProductId" = d."ProductId"
+                    JOIN "PriceHistories" ph ON ph."ProductId" = d."ProductId"
+                    -- GREATEST skips NULL: with no break in the window, the full WindowDays days.
+                    WHERE ph."ScrapedAt" <= d.last_other
+                      AND ph."ScrapedAt" >= GREATEST(d.last_other - @window, s.start)
+                    GROUP BY ph."ProductId", ph."Price"
+                    HAVING COUNT(DISTINCT (ph."ScrapedAt" AT TIME ZONE 'UTC')::date) >= @usualDays
+                ) e
+                GROUP BY e."ProductId"
+            ),
             whole AS (
                 SELECT ph."ProductId", MIN(ph."Price") AS lowest, MIN(ph."ScrapedAt") AS first
                 FROM "PriceHistories" ph
@@ -140,9 +180,9 @@ public sealed class PriceSummaryRefresher(AppDbContext db, ILogger<PriceSummaryR
             fresh AS (
                 SELECT latest."ProductId", latest."Price", latest."StoreOldPrice", latest."ScrapedAt",
                        price_window.lowest,
-                       -- GREATEST skips NULL: with no usual price, the current one.
+                       -- LEAST and GREATEST skip NULL: not a candidate, no `earlier`; no usual price, the current one.
                        CASE WHEN price_window."ProductId" IS NULL THEN NULL
-                            ELSE GREATEST(usual.price, latest."Price") END AS reference,
+                            ELSE GREATEST(LEAST(usual.price, earlier.price), latest."Price") END AS reference,
                        -- After a break in the window the product restarted: tracking starts at the first scrape
                        -- after the break and its lowest is the window's (after the break).
                        COALESCE(segment.start, whole.first) AS tracked_since,
@@ -150,6 +190,7 @@ public sealed class PriceSummaryRefresher(AppDbContext db, ILogger<PriceSummaryR
                 FROM latest
                 LEFT JOIN price_window ON price_window."ProductId" = latest."ProductId"
                 LEFT JOIN usual ON usual."ProductId" = latest."ProductId"
+                LEFT JOIN earlier ON earlier."ProductId" = latest."ProductId"
                 LEFT JOIN segment ON segment."ProductId" = latest."ProductId"
                 LEFT JOIN whole ON whole."ProductId" = latest."ProductId"
             )
@@ -182,6 +223,7 @@ public sealed class PriceSummaryRefresher(AppDbContext db, ILogger<PriceSummaryR
             sql,
             [
                 new Npgsql.NpgsqlParameter("windowStart", windowStart),
+                new Npgsql.NpgsqlParameter("window", TimeSpan.FromDays(WindowDays)),
                 new Npgsql.NpgsqlParameter("usualDays", UsualPriceDays),
                 new Npgsql.NpgsqlParameter("gapThreshold", TimeSpan.FromHours(GapHours)),
                 new Npgsql.NpgsqlParameter("now", now),

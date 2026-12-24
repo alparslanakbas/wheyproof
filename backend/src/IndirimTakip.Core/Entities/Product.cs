@@ -180,7 +180,10 @@ public class Product
     /// <summary>Time of the latest price point. The stale product filter uses it.</summary>
     public DateTimeOffset? LatestScrapedAt { get; set; }
 
-    /// <summary>HIGHEST price of the last 30 days; the "verified discount" is calculated from it.</summary>
+    /// <summary>
+    /// The usual price: the lowest price seen on at least 7 days in the 30 days before today's price began. The
+    /// "real discount" is calculated from it (see PriceSummaryRefresher).
+    /// </summary>
     public decimal? ReferencePrice30 { get; set; }
 
     /// <summary>LOWEST price of the last 30 days; the "30-day low" badge.</summary>

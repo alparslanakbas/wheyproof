@@ -54,7 +54,8 @@ const FAQS: FaqItem[] = [
     question: 'What do the green labels mean?',
     answer:
       "Both come from our own price history, not the store's crossed-out price. \"Real discount\" means today's " +
-      'price is below the price we saw on at least 7 different days in the last 30. "Lowest in 30 days" is the ' +
+      'price is below the lowest price we saw on at least 7 different days in the 30 days before the drop. ' +
+      '"Lowest in 30 days" is the ' +
       'lowest price in our last 30 days of history.',
   },
 ];

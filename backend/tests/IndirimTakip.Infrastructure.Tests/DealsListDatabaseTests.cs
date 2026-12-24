@@ -159,6 +159,29 @@ public sealed class DealsListDatabase : IAsyncLifetime
         foreach (var p in afterGap.PriceHistories.Take(30))
             p.ScrapedAt = p.ScrapedAt.AddDays(-5);
 
+        // Back from a price rise (2026-12-24): the usual price is the LOWEST price seen for at least a week in the
+        // 30 days before today's price began. The long histories start at $9.50 so they don't earn the "lowest
+        // since" badge (it has its own test).
+        var rise = new Brand { Name = "Rise Brand", BaseUrl = "https://rise.example" };
+        db.Brands.Add(rise);
+        static decimal[] Spans(params (int Days, decimal Price)[] spans) =>
+            [.. spans.SelectMany(s => Enumerable.Repeat(s.Price, s.Days))];
+        // An eight-day rise, then the old price again. The old rule said 66%.
+        Add(rise, "Rise Full Return", "protein-snacks", null, Spans((12, 14.99m), (8, 43.99m), (2, 14.99m)));
+        // Now below the price before the rise. The old rule said 75%, really 13%.
+        Add(rise, "Rise Half Return", "protein-snacks", null, Spans((8, 22.99m), (10, 79.99m), (2, 19.99m)));
+        // The price before the rise is over 30 days old today and still counts: the 30 days run back from the drop.
+        Add(rise, "Rise Return To Older Price", "protein-snacks", null,
+            Spans((1, 9.50m), (20, 10m), (20, 15m), (12, 10m)));
+        // The rise lasted 25 days: the 30 days before the drop hold less than a week of the old price, so the
+        // new one is the usual price.
+        Add(rise, "Rise Became Usual", "protein-snacks", null,
+            Spans((1, 9.50m), (20, 10m), (25, 15m), (10, 10m)));
+        // The gap rule holds here too: the $5 from before the break must not count.
+        var riseAfterGap = Add(rise, "Rise After Gap", "protein-snacks", null, Spans((8, 5m), (10, 9m), (2, 8m)));
+        foreach (var p in riseAfterGap.PriceHistories.Where(p => p.Price == 5m))
+            p.ScrapedAt = p.ScrapedAt.AddDays(-5);
+
         // An own store that stopped updating (Kaged, 2026-11-17): its own product is stale (below), a retailer's
         // are fresh. Its own brand and category so other tests' counts aren't affected.
         var staleStore = new Brand { Name = "Stale Store", BaseUrl = "https://stalestore.example" };
@@ -167,8 +190,9 @@ public sealed class DealsListDatabase : IAsyncLifetime
         Add(staleStore, "Stale Store Electrolyte B", "electrolytes", "bodybuilding.com", 45m);
 
         VisibleProducts = n;
-        // wheys, D3, Gold Standards, magnesium, short gap drop; the four low-brand products
-        DiscountedProducts = 8 + 1 + 8 + 1 + 1 + 4;
+        // wheys, D3, Gold Standards, magnesium, short gap drop; the four low-brand products; of the rise brand the
+        // half return, the one that became usual and the one after a gap
+        DiscountedProducts = 8 + 1 + 8 + 1 + 1 + 4 + 3;
 
         // Products that must NOT show.
         var stale = Add(naked, "Stale Product", "protein-powder", null, 99m);
@@ -311,6 +335,25 @@ public class DealsListDatabaseTests(DealsListDatabase data) : IClassFixture<Deal
         Assert.Equal(data.DiscountedProducts, result.TotalCount);
         Assert.All(result.Items, d => Assert.True(d.DiscountPercent > 0, d.ProductName));
         Assert.DoesNotContain(result.Items, d => d.ProductName is "Short History Drop" or "Spiked Creatine");
+    }
+
+    // A product back from a price rise must not look discounted (2026-12-24). The old rule took any rise longer than a
+    // week for the usual price; Bodybuilding.com's Signature CLA led the list at "40%" that way.
+    [DatabaseFact]
+    public async Task A_product_back_from_a_price_rise_is_measured_against_the_price_before_the_rise()
+    {
+        await using var db = data.Context();
+
+        var products = (await Get(Service(db), null, null, "rise", false, 1, 100)).Items
+            .Where(d => d.BrandName == "Rise Brand")
+            .ToDictionary(d => d.ProductName, d => (d.ReferencePrice, d.DiscountPercent));
+
+        Assert.Equal(5, products.Count);
+        Assert.Equal((14.99m, 0m), products["Rise Full Return"]);
+        Assert.Equal((22.99m, 13.0m), products["Rise Half Return"]);
+        Assert.Equal((10m, 0m), products["Rise Return To Older Price"]);
+        Assert.Equal((15m, 33.3m), products["Rise Became Usual"]);
+        Assert.Equal((9m, 11.1m), products["Rise After Gap"]);
     }
 
     // A product back after a break longer than the threshold earns its usual price again; a short break

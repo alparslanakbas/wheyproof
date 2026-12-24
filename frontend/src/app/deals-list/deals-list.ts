@@ -83,7 +83,7 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
   {
     question: 'What is the difference between "Real price drops" and "Store sales"?',
     answer:
-      '"Real price drops" are based on the price history we collect: a product is listed when its current price is below the highest price we saw for at least a week in the last 30 days. "Store sales" show the old and new prices a store displays on its own site, which we have not verified yet.',
+      '"Real price drops" are based on the price history we collect: a product is listed when its current price is below the lowest price we saw for at least a week in the 30 days before that price began; a product back at its old price after a price rise is not listed. "Store sales" show the old and new prices a store displays on its own site, which we have not verified yet.',
   },
   {
     question: 'How often are prices updated?',
