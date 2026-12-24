@@ -2,6 +2,7 @@ import { Routes, UrlSegment } from '@angular/router';
 
 import { DealsList } from './deals-list/deals-list';
 import { BODY_CALCULATORS } from './core/body-calculators';
+import { PRODUCT_PAIR_PAGES } from './core/comparison.service';
 
 // The home page (DealsList) stays eager on purpose: it is the first SSR
 // request and the most visited route, and lazy loading would add a round
@@ -140,11 +141,21 @@ export const routes: Routes = [
     path: 'compare/:pair',
     loadComponent: () => import('./brand-comparison-page/brand-comparison-page').then((m) => m.BrandComparisonPage),
   },
-  // Product comparison has its own address, separate from brand comparison.
+  // Product comparison: one tool page for every pair, which it reads from the
+  // fragment (see PRODUCT_PAIR_PAGES).
   {
-    path: 'compare-products/:pair',
+    path: 'compare-products',
     loadComponent: () => import('./product-comparison-page/product-comparison-page').then((m) => m.ProductComparisonPage),
   },
+  ...(PRODUCT_PAIR_PAGES
+    ? [
+        {
+          path: 'compare-products/:pair',
+          loadComponent: () =>
+            import('./product-comparison-page/product-comparison-page').then((m) => m.ProductComparisonPage),
+        },
+      ]
+    : []),
   // Admin panel. Linked from nowhere, absent from the sitemap and noindex.
   // The real protection is Cloudflare Access in front of it and the session
   // cookie behind it; these only keep it out of search results.

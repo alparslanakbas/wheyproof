@@ -46,4 +46,16 @@ describe('BrandPage: comparisonPairSlug', () => {
 
     expect(a).toBe(b);
   });
+
+  // Linking every pair is what kept crawlers on ~200 closed comparisons a page.
+  it('links only the comparisons that have a page', () => {
+    component.otherBrands.set(['Kaged', 'Nutricost', 'Panda']);
+    component.comparableBrands.set(new Set(['ghost', 'nutricost']));
+
+    component.brandName.set('Ghost');
+    expect(component.comparisonBrands()).toEqual(['Nutricost']);
+
+    component.brandName.set('Huel');
+    expect(component.comparisonBrands()).toEqual([]);
+  });
 });

@@ -8,7 +8,7 @@ import express from 'express';
 import { join } from 'node:path';
 
 import { brandSlug } from './app/core/brand-slug';
-import { comparableBrandSlugs } from './app/core/brand-comparison-index';
+import { comparableBrandSlugs, comparisonSlug } from './app/core/brand-comparison-index';
 import { API_BASE_URL } from './app/core/api.config';
 import {
   CONNECTION_RETRY,
@@ -17,6 +17,7 @@ import {
   toInternalApiUrl,
 } from './app/core/internal-api';
 import { CURRENT_EDITION, listedEditions } from './app/core/editions';
+import { isGonePath } from './app/core/gone-paths';
 import { BASE_PATH } from './app/core/site-path';
 import { slugify } from './app/core/slugify';
 import { ssrCacheKey } from './app/core/ssr-cache-key';
@@ -111,7 +112,6 @@ interface SitemapEntry {
   // When the content last really changed (NOT the last scrape); see
   // Product.ContentUpdatedAt.
   lastModifiedAt: string;
-  hasReviewContent: boolean;
   // The product has had more than one price: only then is its page indexed.
   priceMoved: boolean;
 }
@@ -149,8 +149,6 @@ const MIN_PRODUCTS_FOR_SITEMAP = 3;
 // category pages are separate parts because they perform very differently.
 const SITEMAP_PARTS = [
   'products',
-  'flat-products',
-  'reviews',
   'brands',
   'brand-categories',
   'categories',
@@ -159,20 +157,6 @@ const SITEMAP_PARTS = [
   'pages',
 ] as const;
 type SitemapPart = (typeof SITEMAP_PARTS)[number];
-
-// Parts still served at their address but left out of the index. The review
-// pages say noindex since 24 Nov 2026 (see product-review-page.ts): Google
-// drops one only after crawling it again, and since the 25 Oct drop it crawls
-// the site far less. It already knows /sitemap-reviews.xml, so the part keeps
-// answering, with every page dated the day it turned noindex, to ask for that
-// crawl sooner. Remove it (and this list) once the reviews have left the index.
-//
-// flat-products, the same way: the product pages whose price hasn't moved say
-// noindex since 4 Dec 2026 (deals-list.ts). Its address is new, so it has to
-// be submitted in Search Console to be read.
-const UNLISTED_PARTS: readonly SitemapPart[] = ['reviews', 'flat-products'];
-const REVIEWS_NOINDEX_SINCE = '2026-11-24T00:00:00.000Z';
-const FLAT_PRODUCTS_NOINDEX_SINCE = '2026-12-04T00:00:00.000Z';
 
 interface SitemapPartContent {
   urls: string;
@@ -201,30 +185,16 @@ async function sitemapParts(origin: string): Promise<Record<SitemapPart, Sitemap
   const articles = (await articlesResponse.json()) as ArticleSitemapEntry[];
   const brandCategoryPairs = (await pairsResponse.json()) as BrandCategoryPair[];
 
-  // Only the product pages that ask to be indexed: their price has moved.
+  // Only the product pages that ask to be indexed: their price has moved
+  // (deals-list.ts). The others say noindex, and so do the review pages. Both
+  // had a temporary sitemap until 24 Dec 2026, asking Google to read them again.
+  // By then four of its five reads went to pages on their way out of the index
+  // (these and the comparisons), not to the ones listed here.
   const movedProducts = products.filter((p) => p.priceMoved);
   const productUrls = movedProducts
     .map(
       (p) =>
         `<url><loc>${origin}/product/${p.id}/${slugify(p.name)}</loc><lastmod>${new Date(p.lastModifiedAt).toISOString()}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`,
-    )
-    .join('');
-  const flatProductUrls = products
-    .filter((p) => !p.priceMoved)
-    .map(
-      (p) =>
-        `<url><loc>${origin}/product/${p.id}/${slugify(p.name)}</loc><lastmod>${FLAT_PRODUCTS_NOINDEX_SINCE}</lastmod></url>`,
-    )
-    .join('');
-
-  // Review pages: only products with a real content source (brand
-  // description or nutrition table; see backend HasReviewContent). The
-  // page is open for other products too, but not offered as thin content.
-  const reviewUrls = products
-    .filter((p) => p.hasReviewContent)
-    .map(
-      (p) =>
-        `<url><loc>${origin}/review/${p.id}/${slugify(p.name)}</loc><lastmod>${REVIEWS_NOINDEX_SINCE}</lastmod><changefreq>weekly</changefreq><priority>0.6</priority></url>`,
     )
     .join('');
 
@@ -284,11 +254,8 @@ async function sitemapParts(origin: string): Promise<Record<SitemapPart, Sitemap
       (g) => `<url><loc>${origin}${FINDER_PATH}/${g.slug}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`,
     ).join('');
 
-  // Brand comparison pages: every brand pair, in alphabetical order (the
-  // same canonical rule as brand-comparison-page.ts), one URL per pair.
-  //
-  // Only brands with enough products (core/brand-comparison-index.ts); the
-  // page itself says noindex for every other pair, by the same function.
+  // Brand comparison pages: one URL per pair of brands with enough products
+  // (core/brand-comparison-index.ts); no other pair has a page.
   const comparable = comparableBrandSlugs(brandCategoryPairs);
   const comparisonPairs: string[] = [];
   const sortedBrands = [...filters.brands]
@@ -297,7 +264,7 @@ async function sitemapParts(origin: string): Promise<Record<SitemapPart, Sitemap
     .sort();
   for (let i = 0; i < sortedBrands.length; i++) {
     for (let j = i + 1; j < sortedBrands.length; j++) {
-      comparisonPairs.push(`${sortedBrands[i]}-vs-${sortedBrands[j]}`);
+      comparisonPairs.push(comparisonSlug(sortedBrands[i], sortedBrands[j]));
     }
   }
   const comparisonUrls = comparisonPairs
@@ -317,8 +284,6 @@ async function sitemapParts(origin: string): Promise<Record<SitemapPart, Sitemap
 
   return {
     products: { urls: productUrls, lastmod: newest(movedProducts.map((p) => p.lastModifiedAt)) },
-    'flat-products': { urls: flatProductUrls, lastmod: null },
-    reviews: { urls: reviewUrls, lastmod: newest(products.filter((p) => p.hasReviewContent).map((p) => p.lastModifiedAt)) },
     brands: { urls: brandUrls, lastmod: null },
     'brand-categories': { urls: brandCategoryUrls, lastmod: null },
     categories: { urls: categoryUrls, lastmod: null },
@@ -334,7 +299,7 @@ const SITEMAP_NS = `xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"`;
 app.get(`${BASE_PATH}/sitemap.xml`, async (req, res) => {
   try {
     const parts = await sitemapParts(EDITION_ORIGIN);
-    const entries = SITEMAP_PARTS.filter((name) => !UNLISTED_PARTS.includes(name) && parts[name].urls.length > 0)
+    const entries = SITEMAP_PARTS.filter((name) => parts[name].urls.length > 0)
       .map((name) => {
         const lastmod = parts[name].lastmod;
         const date = lastmod !== null ? `<lastmod>${new Date(lastmod).toISOString()}</lastmod>` : '';
@@ -536,6 +501,11 @@ app.use((req, res, next) => {
           statusText: 'Moved Permanently',
           headers: response.headers,
         });
+      }
+
+      // The page itself is the site's own "not found" page either way.
+      if (response.status === 404 && isGonePath(req.path, BASE_PATH)) {
+        response = new Response(response.body, { status: 410, statusText: 'Gone', headers: response.headers });
       }
 
       const contentType = response.headers.get('content-type') ?? '';

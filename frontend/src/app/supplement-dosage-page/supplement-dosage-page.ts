@@ -3,7 +3,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import { ComparisonService } from '../core/comparison.service';
+import { ComparisonLink, ComparisonService } from '../core/comparison.service';
 import { Deal } from '../core/deal.model';
 import { DealsService } from '../core/deals.service';
 import { displayName } from '../core/display-name';
@@ -26,7 +26,7 @@ interface DosageProduct {
 interface ExamplePair {
   a: Deal;
   b: Deal;
-  slug: string;
+  link: ComparisonLink;
 }
 
 // The same pattern as the home page and protein calculator; the table is a
@@ -243,7 +243,7 @@ export class SupplementDosagePage implements OnInit {
     const pairs: ExamplePair[] = [];
     for (let i = 0; i + 1 < shuffled.length && pairs.length < 3; i += 2) {
       const [a, b] = [shuffled[i], shuffled[i + 1]];
-      pairs.push({ a, b, slug: ComparisonService.pairSlug(a.productId, b.productId) });
+      pairs.push({ a, b, link: ComparisonService.link(a.productId, b.productId) });
     }
     return pairs;
   }

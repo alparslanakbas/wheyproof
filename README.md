@@ -28,8 +28,9 @@ In short: it trusts the price history it collected, not what the store says.
 - **Stock status** — out-of-stock products stay listed with an "Out of stock"
   badge so their price history has no gaps; shown only for stores that report
   stock.
-- **Product and brand comparison** — side-by-side pages for two products
-  (`/compare-products/:pair`) or two brands (`/compare/:pair`).
+- **Product and brand comparison** — any two products side by side on one page
+  (`/compare-products`), and a page for each pair of brands with enough
+  products (`/compare/:pair`).
 - **Calculators** — protein needs, daily calories (TDEE), BMI, water intake and
   supplement dosage/cost for creatine, beta-alanine, citrulline, betaine and
   EAAs (`/calculators/*`).

@@ -206,7 +206,8 @@
       </div>
 
       <!-- Example comparisons: three random pairs from the same category, to
-           surface the comparison feature and add internal links. -->
+           surface the comparison tool. All link to its one page; when every
+           pair had a page, this list gave crawlers new ones on every render. -->
       @if (examplePairs().length > 0) {
         <section class="mt-[45px]">
           <h2 class="text-[20px] font-medium">{{ cfg.name }} Comparisons</h2>
@@ -214,9 +215,10 @@
             A few examples showing price, cost per serving and nutrition facts side by side.
           </p>
           <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            @for (pair of examplePairs(); track pair.slug) {
+            @for (pair of examplePairs(); track pair) {
               <a
-                [routerLink]="['/compare-products', pair.slug]"
+                [routerLink]="pair.link.commands"
+                [fragment]="pair.link.fragment"
                 class="block min-w-0 rounded-[14px] bg-[var(--noc-card)] p-4 shadow-[var(--noc-shadow-sm)] transition-colors hover:shadow-[var(--noc-shadow-md)]"
               >
                 @for (item of [pair.a, pair.b]; track item.productId; let isFirst = $first) {

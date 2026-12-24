@@ -4,7 +4,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 
-import { comparableBrandSlugs } from '../core/brand-comparison-index';
+import { comparableBrandSlugs, comparisonSlug, hasComparisonPage } from '../core/brand-comparison-index';
 import { BrandComparison } from '../core/brand-comparison.model';
 import { BrandComparisonService } from '../core/brand-comparison.service';
 import { brandSlug, resolveBrandFromSlug } from '../core/brand-slug';
@@ -54,30 +54,32 @@ export class BrandComparisonPage implements OnInit {
       return;
     }
 
-    this.pairSlug.set(pair);
-
     // The URL part is a slug ("optimum-nutrition"); the API expects the real
     // brand name. It's matched against the brand list; if nothing matches the
-    // part is sent as is. The brand x category pairs decide whether the page
-    // is indexable (core/brand-comparison-index.ts); if they can't be loaded
-    // it stays indexable, as every pair was before that rule.
+    // part is sent as is. The brand x category pairs decide whether the pair
+    // has a page (core/brand-comparison-index.ts). If they can't be loaded, or
+    // come back empty, the page opens: a passing fault must not say "gone".
     forkJoin({
       filters: this.dealsService.getFilterOptions().pipe(catchError(() => of(null))),
       pairs: this.dealsService.getBrandCategoryPairs().pipe(catchError(() => of(null))),
     }).subscribe(({ filters, pairs }) => {
       const brand1 = (filters && resolveBrandFromSlug(parts[0], filters.brands)) ?? parts[0];
       const brand2 = (filters && resolveBrandFromSlug(parts[1], filters.brands)) ?? parts[1];
-      const comparable = pairs && comparableBrandSlugs(pairs);
-      const indexable = !comparable || (comparable.has(brandSlug(brand1)) && comparable.has(brandSlug(brand2)));
-      this.compareBrands(brand1, brand2, indexable);
+      const [slug1, slug2] = [brandSlug(brand1), brandSlug(brand2)];
+      if (pairs?.length && !hasComparisonPage(slug1, slug2, comparableBrandSlugs(pairs))) {
+        showNotFound(this.router);
+        return;
+      }
+      this.pairSlug.set(comparisonSlug(slug1, slug2));
+      this.compareBrands(brand1, brand2);
     });
   }
 
-  private compareBrands(brand1: string, brand2: string, indexable: boolean): void {
+  private compareBrands(brand1: string, brand2: string): void {
     this.comparisonService.compare(brand1, brand2).subscribe({
       next: (result) => {
         this.comparison.set(result);
-        this.setMeta(result, indexable);
+        this.setMeta(result);
         this.loading.set(false);
       },
       // A 404 is kept apart from a TEMPORARY error: telling search engines
@@ -94,7 +96,7 @@ export class BrandComparisonPage implements OnInit {
     });
   }
 
-  private setMeta(comparison: BrandComparison, indexable: boolean): void {
+  private setMeta(comparison: BrandComparison): void {
     const title = `${comparison.brand1} vs ${comparison.brand2} Price Comparison | ${SITE_NAME}`;
     const description = `Compare current average prices of ${comparison.brand1} and ${comparison.brand2} by category, based on real price data.`;
 
@@ -102,7 +104,6 @@ export class BrandComparisonPage implements OnInit {
       title,
       description,
       canonicalPath: `/compare/${this.pairSlug()}`,
-      noIndex: !indexable,
     });
 
     // The best-CTR page type on ProteinAvcisi carried no page-specific structured data (SEO audit,

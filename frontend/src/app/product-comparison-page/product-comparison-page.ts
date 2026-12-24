@@ -1,15 +1,16 @@
 import { DOCUMENT, DecimalPipe, Location, isPlatformServer } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, PLATFORM_ID, RESPONSE_INIT, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, PLATFORM_ID, RESPONSE_INIT, afterNextRender, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
 import { CATEGORY_LABELS } from '../core/category-labels';
-import { ComparisonService } from '../core/comparison.service';
+import { ComparisonService, PRODUCT_PAIR_PAGES } from '../core/comparison.service';
 import { Deal } from '../core/deal.model';
 import { DealsService } from '../core/deals.service';
 import { displayName } from '../core/display-name';
+import { LatestRequest } from '../core/latest-request';
 import {
   PROTEIN_REFERENCE_GRAMS,
   pricePerServing,
@@ -48,10 +49,9 @@ interface ComparedProduct {
 // only carries which products were picked; fields like price aren't read
 // from it (they may be stale).
 //
-// SEO NOTE: these pages are NOT in the sitemap. A few thousand products make
-// millions of pairs; offering all of them to crawlers would only grow the
-// "discovered, not indexed" pile. Shared links still work and render on the
-// server.
+// One page for every pair: the two ids are in the fragment
+// (/compare-products#29-vs-603), which the browser never sends, so the server
+// renders the page without products (see PRODUCT_PAIR_PAGES for why).
 @Component({
   selector: 'app-product-comparison-page',
   imports: [PricePipe, DecimalPipe, RouterLink, SiteHeader],
@@ -69,8 +69,10 @@ export class ProductComparisonPage implements OnInit {
   private readonly responseInit = inject(RESPONSE_INIT, { optional: true });
   private readonly isServer = isPlatformServer(inject(PLATFORM_ID));
   protected readonly comparison = inject(ComparisonService);
+  private readonly request = new LatestRequest();
 
-  protected readonly loading = signal(true);
+  // False until there is a pair to load: that is the page the server renders.
+  protected readonly loading = signal(false);
   protected readonly loadError = signal(false);
   protected readonly products = signal<ComparedProduct[]>([]);
 
@@ -164,9 +166,27 @@ export class ProductComparisonPage implements OnInit {
     this.priceHistoryService.trackStoreClick(productId);
   }
 
+  constructor() {
+    // After the first render, because hydration has to find the page the server
+    // rendered, and the server never saw the fragment.
+    afterNextRender(() => {
+      this.route.fragment.subscribe((fragment) => {
+        const ids = ComparisonService.parsePair(fragment);
+        if (ids) this.load(ids[0], ids[1]);
+      });
+    });
+  }
+
   ngOnInit(): void {
+    this.setMeta(
+      'Compare Two Supplements Side by Side',
+      'Pick any two products and compare current price, cost per serving, nutrition facts and 30-day price history side by side.',
+    );
+
+    // Only with PRODUCT_PAIR_PAGES does the path carry a pair.
     this.route.paramMap.subscribe((params) => {
-      const ids = this.parsePair(params.get('pair'));
+      if (!params.has('pair')) return;
+      const ids = ComparisonService.parsePair(params.get('pair'));
       if (!ids) {
         showNotFound(this.router);
         return;
@@ -176,37 +196,28 @@ export class ProductComparisonPage implements OnInit {
     });
   }
 
-  // "29-vs-603" → [29, 603]. An invalid shape returns null and shows the
-  // 404 page.
-  private parsePair(pair: string | null): [number, number] | null {
-    if (!pair) return null;
-
-    const parts = pair.split('-vs-');
-    if (parts.length !== 2) return null;
-
-    const a = Number(parts[0]);
-    const b = Number(parts[1]);
-    if (!Number.isInteger(a) || !Number.isInteger(b) || a <= 0 || b <= 0 || a === b) return null;
-
-    return [a, b];
-  }
-
   private load(idA: number, idB: number): void {
     this.loading.set(true);
     this.loadError.set(false);
 
-    forkJoin({
+    const pair$ = forkJoin({
       dealA: this.dealsService.getProductById(idA),
       dealB: this.dealsService.getProductById(idB),
       historyA: this.priceHistoryService.get(idA, HISTORY_DAYS).pipe(catchError(() => of({ points: [] as PricePoint[] }))),
       historyB: this.priceHistoryService.get(idB, HISTORY_DAYS).pipe(catchError(() => of({ points: [] as PricePoint[] }))),
-    }).subscribe({
+    });
+    this.request.run(pair$, {
       next: ({ dealA, dealB, historyA, historyB }) => {
         this.products.set([
           this.build(dealA, historyA.points),
           this.build(dealB, historyB.points),
         ]);
-        this.setMeta(dealA, dealB);
+        const [nameA, nameB] = [displayName(dealA.productName), displayName(dealB.productName)];
+        this.setMeta(
+          `${nameA} vs ${nameB}: Price Comparison`,
+          `Compare ${dealA.brandName} ${nameA} and ${dealB.brandName} ${nameB} side by side: current price, cost per serving and 30-day price history.`,
+          ComparisonService.pairSlug(idA, idB),
+        );
         this.loading.set(false);
       },
       error: (err: HttpErrorResponse) => {
@@ -274,21 +285,13 @@ export class ProductComparisonPage implements OnInit {
     this.router.navigate(['/']);
   }
 
-  private setMeta(a: Deal, b: Deal): void {
-    const nameA = displayName(a.productName);
-    const nameB = displayName(b.productName);
-    const title = `${nameA} vs ${nameB}: Price Comparison | ${SITE_NAME}`;
-    // Kept out of the index (8 Nov 2026). A page exists for every pair of
-    // products, and Googlebot had found 1,588 of them in a month, faster
-    // each day, just before the site's impressions fell from ~1,200 a day
-    // to almost none (25 Oct 2026; no manual action, pages still fetched in
-    // full). That is the "many pages for every combination" pattern of
-    // Google's scaled content policy. The page still works for a visitor
-    // who picks two products; "follow" lets its links count.
+  // Kept out of the index: a tool without content of its own until two
+  // products are picked, and never a page per pair (see PRODUCT_PAIR_PAGES).
+  private setMeta(title: string, description: string, pair?: string): void {
     this.pageMeta.set({
-      title,
-      description: `Compare ${a.brandName} ${nameA} and ${b.brandName} ${nameB} side by side: current price, cost per serving and 30-day price history.`,
-      canonicalPath: `/compare-products/${ComparisonService.pairSlug(a.productId, b.productId)}`,
+      title: `${title} | ${SITE_NAME}`,
+      description,
+      canonicalPath: PRODUCT_PAIR_PAGES && pair ? `/compare-products/${pair}` : '/compare-products',
       noIndex: true,
     });
   }

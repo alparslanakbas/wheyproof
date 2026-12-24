@@ -16,7 +16,7 @@ export class ComparisonBar {
   protected readonly comparison = inject(ComparisonService);
 
   protected go(): void {
-    const url = this.comparison.comparisonUrl();
-    if (url) this.router.navigateByUrl(url);
+    const link = this.comparison.comparisonLink();
+    if (link) this.router.navigate(link.commands, { fragment: link.fragment });
   }
 }

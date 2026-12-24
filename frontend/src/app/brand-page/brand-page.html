@@ -451,11 +451,13 @@
             }
           </div>
         </div>
+      }
 
+      @if (comparisonBrands().length > 0) {
         <div class="mt-6 text-center">
           <h2 class="mb-3 text-sm font-medium">Price comparisons</h2>
           <div class="flex flex-wrap items-center justify-center gap-2">
-            @for (brand of otherBrands(); track brand) {
+            @for (brand of comparisonBrands(); track brand) {
               <a [routerLink]="['/compare', comparisonPairSlug(brand)]" class="rounded-[6px] border border-[var(--noc-accent)] px-2.5 py-1 text-xs text-[var(--noc-accent)]">{{ brandName() }} vs {{ brand }}</a>
             }
           </div>

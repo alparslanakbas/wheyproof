@@ -8,6 +8,7 @@ import { buildBrandCategoryFaqs, buildBrandFaqs } from '../core/brand-faqs';
 import { buildBreadcrumbJsonLd } from '../core/breadcrumb';
 import { BrandStats } from '../core/brand-stats.model';
 import { CategoryPriceStats } from '../core/category-price-stats.model';
+import { comparableBrandSlugs, comparisonSlug, hasComparisonPage } from '../core/brand-comparison-index';
 import { brandSlug, resolveBrandFromSlug } from '../core/brand-slug';
 import { CATEGORY_LABELS } from '../core/category-labels';
 import { ComparisonService } from '../core/comparison.service';
@@ -110,6 +111,13 @@ export class BrandPage implements OnInit {
   protected readonly brandName = signal<string>('');
   protected readonly coupons = signal<Coupon[]>([]);
   protected readonly otherBrands = signal<string[]>([]);
+  // Slugs of the brands that can be compared (core/brand-comparison-index.ts),
+  // and the ones this brand has a comparison page with. Most pairs have none.
+  private readonly comparableBrands = signal<ReadonlySet<string>>(new Set());
+  protected readonly comparisonBrands = computed(() => {
+    const current = brandSlug(this.brandName());
+    return this.otherBrands().filter((other) => hasComparisonPage(current, brandSlug(other), this.comparableBrands()));
+  });
 
   // Brand x category page (/brand/:brandSlug/:categorySlug). When set, the
   // category is FIXED: chips hide and title/meta/canonical are specific to
@@ -312,6 +320,7 @@ export class BrandPage implements OnInit {
         // links come from here, never to an empty combination.
         this.dealsService.getBrandCategoryPairs().subscribe({
           next: (pairs) => {
+            this.comparableBrands.set(comparableBrandSlugs(pairs));
             this.brandCategories.set(
               pairs
                 .filter((p) => p.brandName === match && p.category !== this.fixedCategory())
@@ -678,12 +687,7 @@ export class BrandPage implements OnInit {
     return pricePerServing(deal);
   }
 
-  // Alphabetical order gives one canonical URL (a-vs-b, never b-vs-a);
-  // otherwise the same content would be reachable at two URLs.
   protected comparisonPairSlug(otherBrand: string): string {
-    // Brand names with spaces put %20 addresses into the sitemap; slugs use dashes.
-    const current = brandSlug(this.brandName());
-    const other = brandSlug(otherBrand);
-    return [current, other].sort().join('-vs-');
+    return comparisonSlug(brandSlug(this.brandName()), brandSlug(otherBrand));
   }
 }

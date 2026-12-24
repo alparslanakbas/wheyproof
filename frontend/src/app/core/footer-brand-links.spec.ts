@@ -26,6 +26,6 @@ describe('showFooterBrandLinks', () => {
 
   it('leaves similar-looking but different paths alone', () => {
     expect(showFooterBrandLinks('/products')).toBe(true);
-    expect(showFooterBrandLinks('/compare-products/263-vs-1126')).toBe(true);
+    expect(showFooterBrandLinks('/compare-products')).toBe(true);
   });
 });

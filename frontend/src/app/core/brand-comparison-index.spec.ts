@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_PRODUCTS_FOR_COMPARISON, comparableBrandSlugs } from './brand-comparison-index';
+import {
+  MIN_PRODUCTS_FOR_COMPARISON,
+  comparableBrandSlugs,
+  comparisonSlug,
+  hasComparisonPage,
+} from './brand-comparison-index';
 
 describe('comparableBrandSlugs', () => {
   it('sums a brand over its categories', () => {
@@ -23,5 +28,26 @@ describe('comparableBrandSlugs', () => {
     const slugs = comparableBrandSlugs([{ brandName: 'Transparent Labs', productCount: 50 }]);
     expect(slugs.has('transparent-labs')).toBe(true);
     expect(slugs.has('Transparent Labs')).toBe(false);
+  });
+});
+
+describe('hasComparisonPage', () => {
+  const comparable = new Set(['ghost', 'nutricost']);
+
+  it('needs both brands over the threshold', () => {
+    expect(hasComparisonPage('ghost', 'nutricost', comparable)).toBe(true);
+    expect(hasComparisonPage('ghost', 'kaged', comparable)).toBe(false);
+    expect(hasComparisonPage('kaged', 'panda', comparable)).toBe(false);
+  });
+
+  it('needs two different brands', () => {
+    expect(hasComparisonPage('ghost', 'ghost', comparable)).toBe(false);
+  });
+});
+
+describe('comparisonSlug', () => {
+  it('gives a pair one address, whichever brand comes first', () => {
+    expect(comparisonSlug('nutricost', 'ghost')).toBe('ghost-vs-nutricost');
+    expect(comparisonSlug('ghost', 'nutricost')).toBe('ghost-vs-nutricost');
   });
 });

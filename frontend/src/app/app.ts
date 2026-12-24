@@ -1,5 +1,5 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { Component, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, PLATFORM_ID, inject, signal } from '@angular/core';
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { showFooterBrandLinks } from './core/footer-brand-links';
 import { NavigationSnapshot, routePath, shouldResetScroll } from './core/scroll-reset';
@@ -62,23 +62,6 @@ export class App implements OnInit {
 
   protected readonly brands = signal<string[]>([]);
   protected readonly categories = signal<{ slug: string; label: string }[]>([]);
-
-  // Brand comparison pairs (/compare/:pair), with the same canonical rule as
-  // brand-page.ts's comparisonPairSlug: alphabetical, unique pairs only
-  // (hiq-vs-ssn, never ssn-vs-hiq) to avoid duplicate content.
-  protected readonly comparisonPairs = computed(() => {
-    const sorted = [...this.brands()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
-    const pairs: { slug: string; label: string }[] = [];
-    for (let i = 0; i < sorted.length; i++) {
-      for (let j = i + 1; j < sorted.length; j++) {
-        pairs.push({
-          slug: `${sorted[i].toLowerCase()}-vs-${sorted[j].toLowerCase()}`,
-          label: `${sorted[i]} - ${sorted[j]}`,
-        });
-      }
-    }
-    return pairs;
-  });
 
   ngOnInit(): void {
     // index.html says "en" for both editions; the market sets the real value (UK: en-GB).
