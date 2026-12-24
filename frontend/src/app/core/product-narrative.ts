@@ -44,11 +44,11 @@ function priceParagraph(deal: Deal, discountEventCount?: number): string {
         : `${name} is ${formatPrice(deal.currentPrice)} right now, the lowest price we measured in the last 30 days.`,
     );
     sentences.push(
-      `Its usual price in the 30 days before the drop was ${formatPrice(deal.referencePrice)}; today's price is ${deal.discountPercent}% below that.`,
+      `Its usual price before the drop was ${formatPrice(deal.referencePrice)}; today's price is ${deal.discountPercent}% below that.`,
     );
   } else if (deal.discountPercent > 0) {
     sentences.push(
-      `${name} is ${formatPrice(deal.currentPrice)} right now. Its usual price in the 30 days before the drop was ${formatPrice(deal.referencePrice)}, so this is ${deal.discountPercent}% below it.`,
+      `${name} is ${formatPrice(deal.currentPrice)} right now. Its usual price before the drop was ${formatPrice(deal.referencePrice)}, so this is ${deal.discountPercent}% below it.`,
     );
   } else {
     sentences.push(

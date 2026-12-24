@@ -41,16 +41,21 @@ namespace IndirimTakip.Infrastructure.Deals;
 /// reference live (the window's high) and all read this column now too,
 /// falling back to the live calculation while it's still empty (a new product).
 ///
-/// <b>A RETURN FROM A PRICE RISE IS NOT A DISCOUNT (2026-12-24).</b> The rule
-/// above took the HIGHEST price of a week, so any rise longer than a week became
-/// the usual price and going back to the old price showed as a "real drop":
-/// Bodybuilding.com's Signature CLA was $11.99 for 33 days, $19.99 for 19 days and
-/// $11.99 again, labelled "40%". The usual price is now the LOWEST price seen on at
-/// least <see cref="UsualPriceDays"/> different days in the 30 days BEFORE today's
-/// price began. The old rule stays as an upper bound, so the change only narrows:
-/// 69 labels became 62 in the US and 30 became 24 in the UK, and no unlabelled
-/// product gained one. A rise that lasts more than 23 days does become the usual
-/// price. Same rule as the Turkish site's, where it was measured first.
+/// <b>RAISING A PRICE AND TAKING IT BACK IS NOT A DISCOUNT (2026-12-24, completed on 2026-12-25).</b> The rule
+/// above took the HIGHEST price of a week, so a store that raised a price and waited had the raised price counted
+/// as usual, and coming back to the old one (or a little above it) showed as a "real drop": Bodybuilding.com's
+/// Signature CLA was $11.99 for 33 days, $19.99 for 19 days and $11.99 again, labelled "40%". Today's price now has
+/// to be below what the product sold for BEFORE it began. No discount when, before today's price began, the product
+///  - sold for today's price or less on at least <see cref="UsualPriceDays"/> of the 30 days. Not "at one same
+///    price": Myprotein changes prices every few days, so none of its low prices ever filled seven days;
+///  - sold for today's price or less on at least a third of the <see cref="LongWindowDays"/> days. A month-long rise
+///    doesn't fit in 30 days; a rise becomes the usual price only once it has lasted two months.
+/// "Before" means before the sale began: a small step up inside a sale (<see cref="SameSaleShare"/>) starts no new
+/// price, or a sale's own days would erase its label (a SNICKERS bundle at £58.99, 50.99 for a week, then 51.99).
+/// The usual price is the lower of the two bounds: $38 raised to $50 and now $36 says 5%, not 28%. The October rule
+/// stays as the upper bound, so the change only narrows. Measured on the price history: 60 of 68 US labels and 60
+/// of 338 UK labels are left on 2026-12-24 (a Myprotein sale after 21 days at a raised price), 155 of 189 and 373 of
+/// 399 on Black Friday. Same rule as the Turkish site's, where the threshold was chosen.
 ///
 /// <b>FRESHNESS.</b> The reference price comes from a SLIDING 30-day window,
 /// so it changes even without a new scrape once an old point leaves the window.
@@ -71,6 +76,21 @@ public sealed class PriceSummaryRefresher(AppDbContext db, ILogger<PriceSummaryR
     /// decision: a week.
     /// </summary>
     public const int UsualPriceDays = 7;
+
+    /// <summary>
+    /// The long span before a drop: a product sold for today's price or less on at least
+    /// <c>1 / LongWindowShare</c> of these days (and at least a week) is not discounted.
+    /// </summary>
+    public const int LongWindowDays = 90;
+
+    /// <inheritdoc cref="LongWindowDays"/>
+    public const int LongWindowShare = 3;
+
+    /// <summary>
+    /// Days cheaper than today's price, but at least this share of it, belong to the same sale. Anything cheaper (part
+    /// of the way back from a half-price sale) is a price of its own, and those days count against today's.
+    /// </summary>
+    public const decimal SameSaleShare = 0.9m;
 
     /// <summary>
     /// A longer break in a product's price history makes it count as restarted: the usual price and the
@@ -97,11 +117,14 @@ public sealed class PriceSummaryRefresher(AppDbContext db, ILogger<PriceSummaryR
         // `price_window` : highest/lowest price of the last 30 days (after the break, if any)
         // `daily`        : on how many different days each price was seen in that span
         // `usual`        : the highest price seen on at least UsualPriceDays days (the upper bound)
-        // `dropped`      : for products under that price, the last scrape at a price DIFFERENT from today's, the
-        //                  last moment before today's price began. Only the label's candidates are computed.
-        // `earlier`      : the lowest price seen on at least UsualPriceDays days in the WindowDays days up to that
-        //                  moment, so it can reach 60 days back from today. Points before a break in the window
-        //                  don't count (`segment`); an older break isn't looked at, it could only remove a label.
+        // `dropped`      : for products under that price, the last moment before today's sale began: the last scrape at a
+        //                  price above today's (or below SameSaleShare of it). Only the label's candidates are computed.
+        // `earlier_days` : the lowest price of each of the LongWindowDays days up to that moment
+        // `earlier`      : the lower of two bounds, the UsualPriceDays-th cheapest of the last WindowDays days and the
+        //                  last day of the cheapest third of all; each is the edge of "sold for this price or less on
+        //                  that many days". Points before a break count too, because they can only remove a label: a
+        //                  product that vanished for a few days and came back dearer must not lose its old low price
+        //                  (2026-12-25, 45 labels on the UK site). The upper bound (`usual`) still starts after it.
         // `whole`        : lowest price and first scrape of the whole history ("lowest since" badge, see TrackedLow).
         //                  Reads the whole table: 0.9 s on the US database, 0.2 s on the UK one (2026-10-20).
         //
@@ -153,23 +176,27 @@ public sealed class PriceSummaryRefresher(AppDbContext db, ILogger<PriceSummaryR
                 SELECT latest."ProductId", MAX(ph."ScrapedAt") AS last_other
                 FROM latest
                 JOIN usual ON usual."ProductId" = latest."ProductId" AND usual.price > latest."Price"
-                JOIN "PriceHistories" ph ON ph."ProductId" = latest."ProductId" AND ph."Price" <> latest."Price"
+                JOIN "PriceHistories" ph ON ph."ProductId" = latest."ProductId"
+                 AND (ph."Price" > latest."Price" OR ph."Price" < latest."Price" * @sameSale)
                 WHERE ph."ScrapedAt" >= @windowStart
                 GROUP BY latest."ProductId"
             ),
+            earlier_days AS (
+                SELECT ph."ProductId", MIN(ph."Price") AS price,
+                       BOOL_OR(ph."ScrapedAt" >= d.last_other - @window) AS recent
+                FROM dropped d
+                JOIN "PriceHistories" ph ON ph."ProductId" = d."ProductId"
+                WHERE ph."ScrapedAt" <= d.last_other
+                  AND ph."ScrapedAt" >= d.last_other - @longWindow
+                GROUP BY ph."ProductId", (ph."ScrapedAt" AT TIME ZONE 'UTC')::date
+            ),
             earlier AS (
-                SELECT e."ProductId", MIN(e."Price") AS price
-                FROM (
-                    SELECT ph."ProductId", ph."Price"
-                    FROM dropped d
-                    JOIN segment s ON s."ProductId" = d."ProductId"
-                    JOIN "PriceHistories" ph ON ph."ProductId" = d."ProductId"
-                    -- GREATEST skips NULL: with no break in the window, the full WindowDays days.
-                    WHERE ph."ScrapedAt" <= d.last_other
-                      AND ph."ScrapedAt" >= GREATEST(d.last_other - @window, s.start)
-                    GROUP BY ph."ProductId", ph."Price"
-                    HAVING COUNT(DISTINCT (ph."ScrapedAt" AT TIME ZONE 'UTC')::date) >= @usualDays
-                ) e
+                -- With fewer days than the subscript the element is NULL, and LEAST skips it.
+                SELECT e."ProductId",
+                       LEAST((ARRAY_AGG(e.price ORDER BY e.price) FILTER (WHERE e.recent))[@usualDays],
+                             (ARRAY_AGG(e.price ORDER BY e.price))
+                                 [GREATEST(@usualDays, CEIL(COUNT(*)::numeric / @longShare)::int)]) AS price
+                FROM earlier_days e
                 GROUP BY e."ProductId"
             ),
             whole AS (
@@ -225,6 +252,9 @@ public sealed class PriceSummaryRefresher(AppDbContext db, ILogger<PriceSummaryR
                 new Npgsql.NpgsqlParameter("windowStart", windowStart),
                 new Npgsql.NpgsqlParameter("window", TimeSpan.FromDays(WindowDays)),
                 new Npgsql.NpgsqlParameter("usualDays", UsualPriceDays),
+                new Npgsql.NpgsqlParameter("longWindow", TimeSpan.FromDays(LongWindowDays)),
+                new Npgsql.NpgsqlParameter("longShare", LongWindowShare),
+                new Npgsql.NpgsqlParameter("sameSale", SameSaleShare),
                 new Npgsql.NpgsqlParameter("gapThreshold", TimeSpan.FromHours(GapHours)),
                 new Npgsql.NpgsqlParameter("now", now),
             ],

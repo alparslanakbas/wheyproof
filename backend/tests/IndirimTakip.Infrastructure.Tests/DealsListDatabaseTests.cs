@@ -159,9 +159,9 @@ public sealed class DealsListDatabase : IAsyncLifetime
         foreach (var p in afterGap.PriceHistories.Take(30))
             p.ScrapedAt = p.ScrapedAt.AddDays(-5);
 
-        // Back from a price rise (2026-12-24): the usual price is the LOWEST price seen for at least a week in the
-        // 30 days before today's price began. The long histories start at $9.50 so they don't earn the "lowest
-        // since" badge (it has its own test).
+        // A price raised and taken back (2026-12-24 and 25): sold for today's price or less on a week of the 30 days,
+        // or a third of the 90 days, before today's price began, the product isn't discounted. The long histories
+        // start with a cheaper day so they don't earn the "lowest since" badge (it has its own test).
         var rise = new Brand { Name = "Rise Brand", BaseUrl = "https://rise.example" };
         db.Brands.Add(rise);
         static decimal[] Spans(params (int Days, decimal Price)[] spans) =>
@@ -173,11 +173,30 @@ public sealed class DealsListDatabase : IAsyncLifetime
         // The price before the rise is over 30 days old today and still counts: the 30 days run back from the drop.
         Add(rise, "Rise Return To Older Price", "protein-snacks", null,
             Spans((1, 9.50m), (20, 10m), (20, 15m), (12, 10m)));
-        // The rise lasted 25 days: the 30 days before the drop hold less than a week of the old price, so the
-        // new one is the usual price.
-        Add(rise, "Rise Became Usual", "protein-snacks", null,
+        // The rise lasted 25 days, so the 30 days before the drop hold less than a week of the old price. The rule of
+        // 2026-12-24 said 33%.
+        Add(rise, "Rise Of Almost A Month", "protein-snacks", null,
             Spans((1, 9.50m), (20, 10m), (25, 15m), (10, 10m)));
-        // The gap rule holds here too: the $5 from before the break must not count.
+        // Past two months the raised price is the usual one, and the old price is a real drop.
+        Add(rise, "Rise Became Usual", "protein-snacks", null,
+            Spans((1, 9.50m), (20, 10m), (65, 15m), (10, 10m)));
+        // $38 raised to $50 and "cut" to $40, after five days or after a month.
+        Add(rise, "Rise Five Days Part Way", "protein-snacks", null, Spans((40, 38m), (5, 50m), (2, 40m)));
+        Add(rise, "Rise One Month Part Way", "protein-snacks", null, Spans((40, 38m), (35, 50m), (2, 40m)));
+        // The same rise, but now it really is cheaper: the percentage comes from the price before the rise.
+        Add(rise, "Rise One Month Then Cheaper", "protein-snacks", null,
+            Spans((1, 35m), (40, 38m), (35, 50m), (2, 36.10m)));
+        // Myprotein: a new price every few days, so no low price fills seven days. The old rule said 13%.
+        Add(rise, "Rise Of A Moving Price", "protein-snacks", null,
+            Spans((3, 14.99m), (2, 19.99m), (6, 15.99m), (2, 18.99m), (21, 23.99m), (1, 20.99m)));
+        // A 27-day sale two months ago must not hide today's real drop (less than a third of the 90 days).
+        Add(rise, "Rise None An Old Sale", "protein-snacks", null,
+            Spans((35, 22.90m), (27, 16.03m), (50, 22.90m), (1, 18.32m)));
+        // Eight days into a sale its price went up a little: the sale's own days must not erase the label.
+        Add(rise, "Rise None A Running Sale", "protein-snacks", null, Spans((40, 54.90m), (8, 43.90m), (1, 46.60m)));
+        // A half-price sale ended and the price is on its way back up: that is no drop today.
+        Add(rise, "Rise Part Way Back From A Sale", "protein-snacks", null, Spans((40, 100m), (10, 50m), (1, 80m)));
+        // Gone from the store for five days and back at a raised price: the $5 from before the break still counts.
         var riseAfterGap = Add(rise, "Rise After Gap", "protein-snacks", null, Spans((8, 5m), (10, 9m), (2, 8m)));
         foreach (var p in riseAfterGap.PriceHistories.Where(p => p.Price == 5m))
             p.ScrapedAt = p.ScrapedAt.AddDays(-5);
@@ -191,8 +210,8 @@ public sealed class DealsListDatabase : IAsyncLifetime
 
         VisibleProducts = n;
         // wheys, D3, Gold Standards, magnesium, short gap drop; the four low-brand products; of the rise brand the
-        // half return, the one that became usual and the one after a gap
-        DiscountedProducts = 8 + 1 + 8 + 1 + 1 + 4 + 3;
+        // half return, the one that became usual, the one that got cheaper, the old sale and the running sale
+        DiscountedProducts = 8 + 1 + 8 + 1 + 1 + 4 + 5;
 
         // Products that must NOT show.
         var stale = Add(naked, "Stale Product", "protein-powder", null, 99m);
@@ -348,12 +367,20 @@ public class DealsListDatabaseTests(DealsListDatabase data) : IClassFixture<Deal
             .Where(d => d.BrandName == "Rise Brand")
             .ToDictionary(d => d.ProductName, d => (d.ReferencePrice, d.DiscountPercent));
 
-        Assert.Equal(5, products.Count);
+        Assert.Equal(13, products.Count);
         Assert.Equal((14.99m, 0m), products["Rise Full Return"]);
         Assert.Equal((22.99m, 13.0m), products["Rise Half Return"]);
         Assert.Equal((10m, 0m), products["Rise Return To Older Price"]);
+        Assert.Equal((10m, 0m), products["Rise Of Almost A Month"]);
         Assert.Equal((15m, 33.3m), products["Rise Became Usual"]);
-        Assert.Equal((9m, 11.1m), products["Rise After Gap"]);
+        Assert.Equal((40m, 0m), products["Rise Five Days Part Way"]);
+        Assert.Equal((40m, 0m), products["Rise One Month Part Way"]);
+        Assert.Equal((38m, 5.0m), products["Rise One Month Then Cheaper"]);
+        Assert.Equal((20.99m, 0m), products["Rise Of A Moving Price"]);
+        Assert.Equal((22.90m, 20.0m), products["Rise None An Old Sale"]);
+        Assert.Equal((54.90m, 15.1m), products["Rise None A Running Sale"]);
+        Assert.Equal((80m, 0m), products["Rise Part Way Back From A Sale"]);
+        Assert.Equal((8m, 0m), products["Rise After Gap"]);
     }
 
     // A product back after a break longer than the threshold earns its usual price again; a short break
@@ -587,6 +614,70 @@ public class DealsListDatabaseTests(DealsListDatabase data) : IClassFixture<Deal
         Assert.False(await check.ProductWatches.IgnoreQueryFilters().AnyAsync(w => w.SubscriberId == troll.Id));
         Assert.False(await check.ProductFavorites.IgnoreQueryFilters().AnyAsync(f => f.SubscriberId == troll.Id));
         Assert.True(await check.ProductWatches.IgnoreQueryFilters().AnyAsync(w => w.SubscriberId == real.Id));
+    }
+
+    // A price alert means cheaper than when the subscriber asked for it (2026-12-25). It used to compare only the last
+    // two prices, so a rise that was partly taken back sent "price drop" to someone who had seen a lower price.
+    [DatabaseFact]
+    public async Task A_price_alert_waits_until_the_price_is_below_the_one_the_subscriber_saw()
+    {
+        await using var db = data.Context();
+        var now = DateTimeOffset.UtcNow;
+        PriceHistory Point(decimal price, int daysAgo) => new() { Price = price, ScrapedAt = now.AddDays(-daysAgo) };
+        var product = new Product
+        {
+            Brand = await db.Brands.FirstAsync(b => b.IsActive), Name = "Watched Whey", Url = "https://source.example/watched",
+            PriceHistories = { Point(31.26m, 6), Point(38.98m, 4), Point(35.86m, 2) },
+        };
+        ProductWatch Watch(string email, int daysAgo) => new()
+        {
+            Product = product, CreatedAt = now.AddDays(-daysAgo),
+            Subscriber = new Subscriber
+            {
+                Email = email, Token = Guid.NewGuid().ToString("N"), IsConfirmed = true, SubscribedAt = now,
+            },
+        };
+        var before = Watch("watch-before@example.test", 5); // asked at 31.26
+        var raised = Watch("watch-raised@example.test", 3); // asked at 38.98
+        db.ProductWatches.AddRange(before, raised);
+        await db.SaveChangesAsync();
+        try
+        {
+            var mail = new RecordingEmail();
+            var notifier = new ProductWatchNotifier(db, mail, new ConfigurationBuilder().Build(), new ProductImageOptions());
+
+            await notifier.CheckAndNotifyAsync([product.Id]);
+            var first = Assert.Single(mail.Sent);
+            Assert.Equal("watch-raised@example.test", first.To);
+            Assert.Null(before.NotifiedAt);
+            Assert.NotNull(raised.NotifiedAt);
+
+            product.PriceHistories.Add(Point(29.99m, 0));
+            await db.SaveChangesAsync();
+            await notifier.CheckAndNotifyAsync([product.Id]);
+            Assert.Equal(2, mail.Sent.Count);
+            Assert.Equal("watch-before@example.test", mail.Sent[1].To);
+            // The struck-through price is the one they saw, not the raised one.
+            Assert.Contains("31.26", mail.Sent[1].Body);
+            Assert.DoesNotContain("35.86", mail.Sent[1].Body);
+        }
+        finally
+        {
+            db.Products.Remove(product);
+            db.Subscribers.RemoveRange(before.Subscriber!, raised.Subscriber!);
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private sealed class RecordingEmail : IEmailSender
+    {
+        public List<(string To, string Body)> Sent { get; } = [];
+
+        public Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken cancellationToken = default)
+        {
+            Sent.Add((toEmail, htmlBody));
+            return Task.CompletedTask;
+        }
     }
 
     private static SubscriberService Subscribers(AppDbContext db) =>

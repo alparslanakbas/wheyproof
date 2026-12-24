@@ -107,7 +107,7 @@ export function buildBrandFaqs(input: BrandFaqInput): FaqItem[] {
     {
       question: 'Are the discounts here the brand\'s own sales?',
       answer:
-        'The "Real price drops" figures come from the price history we collect: a product counts as discounted when its current price is below the lowest price we saw for at least a week in the 30 days before that price began, so neither a spike of a few days nor a return to the old price after a price rise creates a discount. "Store sales" show the old and new prices the store displays on its own site; we don\'t verify those and label them separately. We keep the two apart on purpose.',
+        'The "Real price drops" figures come from the price history we collect: a product does not count as discounted if it sold for today\'s price or less on at least 7 of the 30 days before the sale, or on at least a third of the 90 days before. So raising a price and taking it back, after a few days or a month, creates no discount. "Store sales" show the old and new prices the store displays on its own site; we don\'t verify those and label them separately. We keep the two apart on purpose.',
     },
     {
       question: `How often are ${brandName} prices updated?`,

@@ -285,8 +285,9 @@ export const GLOSSARY: GlossaryGroup[] = [
         term: `Real Price Drop (${SITE_NAME} definition)`,
         slug: 'real-price-drop',
         definition:
-          'A product whose current price is below the lowest price it held for at least a week in the 30 days before that ' +
-          'price began; going back to the old price after a price rise does not count. It rests on ' +
+          'A product whose current price is below what it really sold for before the sale. If it went for today\'s price ' +
+          'or less on at least 7 of the 30 days before, or on at least a third of the 90 days before, it does not count; ' +
+          'neither does raising a price and taking it back. It rests on ' +
           `the price history we collect, not on the store's own "was/now" claim; ${SITE_NAME} shows the two ` +
           'separately as "Real price drops" and "Store sales".',
       },

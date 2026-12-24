@@ -46,10 +46,20 @@ public class ProductWatchNotifier(
                 continue;
 
             var newPrice = lastTwoPrices[0];
-            var oldPrice = lastTwoPrices[1];
 
             foreach (var watch in group)
             {
+                // Cheaper than the last scrape isn't enough: for someone who asked at 31.26, a price that went to
+                // 38.98 and back to 35.86 has not dropped. The watch stays active until it is below what they saw.
+                var priceWhenAsked = await db.PriceHistories
+                    .Where(ph => ph.ProductId == group.Key && ph.ScrapedAt <= watch.CreatedAt)
+                    .OrderByDescending(ph => ph.ScrapedAt)
+                    .Select(ph => (decimal?)ph.Price)
+                    .FirstOrDefaultAsync(cancellationToken);
+                var oldPrice = Math.Min(lastTwoPrices[1], priceWhenAsked ?? lastTwoPrices[1]);
+                if (newPrice >= oldPrice)
+                    continue;
+
                 var html = BuildNotifyHtml(watch.Product!, oldPrice, newPrice, frontendBaseUrl, imageOptions.PublicBaseUrl);
                 try
                 {
