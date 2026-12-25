@@ -1,8 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 
+import { Deal } from '../core/deal.model';
 import { ProductModal } from './product-modal';
 
 // This component's chart helpers caused real production bugs three times, so
@@ -75,5 +77,46 @@ describe('ProductModal: price chart helpers', () => {
 
       expect(component.discountEventCount()).toBe(0);
     });
+  });
+});
+
+describe('ProductModal: brand link', () => {
+  function render(brands: string[]): HTMLElement {
+    TestBed.configureTestingModule({
+      imports: [ProductModal],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({})) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ProductModal);
+    const deal: Partial<Deal> = {
+      productId: 1,
+      productName: 'Old Whey 5 lb',
+      brandName: 'Gone Brand',
+      currentPrice: 40,
+      referencePrice: 40,
+      discountPercent: 0,
+      scrapedAt: '2026-10-01T00:00:00Z',
+    };
+    fixture.componentRef.setInput('deal', deal);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne((request) => request.url.endsWith('/api/filters'))
+      .flush({ brands, categories: [] });
+    fixture.detectChanges();
+    return fixture.nativeElement;
+  }
+
+  it('leads to the page of a brand that is still sold', () => {
+    expect(render(['Gone Brand']).querySelector('a[href="/brand/gone-brand"]')?.textContent?.trim()).toBe('Gone Brand');
+  });
+
+  it('is plain text once the brand has no page anymore', () => {
+    const page = render(['Another Brand']);
+
+    expect(page.querySelector('a[href^="/brand/"]')).toBeNull();
+    expect(page.textContent).toContain('Gone Brand');
   });
 });

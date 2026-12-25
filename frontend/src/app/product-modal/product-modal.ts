@@ -61,6 +61,9 @@ export class ProductModal {
   // For the brand link: toLowerCase() carried spaces into the address and
   // produced a copy that differed from the canonical.
   protected readonly brandSlug = brandSlug;
+  // A product no store sells anymore keeps its page; its brand may have lost
+  // its own (/api/filters lists the brands that have one).
+  protected readonly brandHasPage = signal(true);
 
   protected readonly displayName = displayName;
   private readonly dealsService = inject(DealsService);
@@ -224,6 +227,14 @@ export class ProductModal {
     effect(() => {
       const deal = this.deal();
       if (deal.pageName && !deal.sizes) this.loadSizes(deal.productId);
+    });
+
+    effect(() => {
+      const brand = this.deal().brandName;
+      this.dealsService.getFilterOptions().subscribe({
+        next: (options) => this.brandHasPage.set(options.brands.includes(brand)),
+        error: () => this.brandHasPage.set(true),
+      });
     });
 
     // The modal instance is reused across products (route reuse), so the

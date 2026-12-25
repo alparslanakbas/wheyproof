@@ -15,12 +15,16 @@
           <img [src]="shown().imageUrl" [alt]="displayName(shown().productName)" class="h-16 w-16 rounded-[10px] bg-[var(--noc-neutral-100)] object-contain p-1.5" />
         }
         <div>
-          <a
-            [routerLink]="['/brand', brandSlug(deal().brandName)]"
-            class="text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--noc-accent)] hover:underline"
-          >
-            {{ deal().brandName }}
-          </a>
+          @if (brandHasPage()) {
+            <a
+              [routerLink]="['/brand', brandSlug(deal().brandName)]"
+              class="text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--noc-accent)] hover:underline"
+            >
+              {{ deal().brandName }}
+            </a>
+          } @else {
+            <span class="text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--noc-neutral-500)]">{{ deal().brandName }}</span>
+          }
           <h2 id="product-modal-title" class="text-[17px] font-bold leading-tight tracking-[-0.015em]">{{ title() }}</h2>
           <p class="mt-0.5 text-[11px] text-[var(--noc-neutral-500)]">Price checked {{ lastCheckedText() }}</p>
         </div>
