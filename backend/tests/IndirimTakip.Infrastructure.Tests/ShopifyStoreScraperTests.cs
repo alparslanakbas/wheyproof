@@ -64,6 +64,7 @@ public class ShopifyStoreScraperTests
 
     [Theory]
     [InlineData("SavedBy Package Protection", false)]
+    [InlineData("SavedBy 100% Satisfaction Guarantee", false)]
     [InlineData("Shipping Insurance", false)]
     [InlineData("Bodybuilding.com Membership", false)]
     [InlineData("Protein Sample Packs", true)]
@@ -190,6 +191,24 @@ public class ShopifyStoreScraperTests
         var names = ShopifyStoreScraper.ToScrapedProducts(p, Brand, null).Select(i => i.Name).ToList();
 
         Assert.Equal(["Strength Collection - Pink Lemonade", "Strength Collection - Blue Raspberry"], names);
+    }
+
+    // Warrior, 2026-12-25: the title lists every size, so all three rows got the title as their name, at 3 prices.
+    [Fact]
+    public void Sizes_the_title_lists_are_still_told_apart()
+    {
+        var p = Product("Creatine Monohydrate Powder - 300g, 500g & 1kg", null, ["Size"],
+            (70, "300g", null, 9.99m, true),
+            (71, "500g", null, 11.99m, true),
+            (72, "1kg", null, 19.99m, true));
+
+        Assert.Equal(
+            [
+                "Creatine Monohydrate Powder - 300g, 500g & 1kg - 300g",
+                "Creatine Monohydrate Powder - 300g, 500g & 1kg - 500g",
+                "Creatine Monohydrate Powder - 300g, 500g & 1kg - 1kg",
+            ],
+            ShopifyStoreScraper.ToScrapedProducts(p, Brand, null).Select(i => i.Name));
     }
 
     // The title says both forms: leaving them out would give the two rows one name.

@@ -180,7 +180,10 @@ public static class ShopifyStores
             OnlyCategories: SportCategories, OnlyInStock: true),
         // Sport categories only for the BulkSupplements reason: 112 own-label
         // vitamins and 62 uncategorised "Stack" bundles next to its proteins.
-        new("True Nutrition", "https://truenutrition.com", OnlyCategories: SportCategories),
+        // Left out by handle: "Custom Protein", the store's mix-it-yourself form. Its 99 variants are price steps of the
+        // form ("Custom Mix Price Tier 70"), not sizes anyone can choose (2026-12-25).
+        new("True Nutrition", "https://truenutrition.com", OnlyCategories: SportCategories,
+            SkipHandles: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "protein-customizer" }),
         new("1UP Nutrition", "https://1upnutrition.com"),
         // Sport categories only: its catalog also carries a "Test - AN offer"
         // placeholder and an e-book offer, neither of which a category lets in.

@@ -404,8 +404,10 @@ public sealed partial class ShopifyStoreScraper(
         // price tiers each on Gorilla Mind and Raw Nutrition, up to $40.97) and
         // the Bodybuilding.com membership (measured 2026-09-13), and RYSE's
         // "Build Your Bundle!", a $3.33 placeholder for its bundle builder
-        // (2026-10-08). The $1 floor doesn't catch them. Sample packs are real,
-        // buyable products and stay.
+        // (2026-10-08). SavedBy renamed its add-on "100% Satisfaction Guarantee"
+        // and 27 price tiers of it came in at Gorilla Mind (2026-12-25). The $1
+        // floor doesn't catch them. Sample packs are real, buyable products and
+        // stay.
         if (NonProductServiceRegex().IsMatch(product.Title))
             return true;
 
@@ -533,14 +535,24 @@ public sealed partial class ShopifyStoreScraper(
     /// "240 Veg Capsules"; a trailing plural s counts) or when it repeats an earlier value ("Pink Lemonade /
     /// Pink Lemonade"). If that would give two rows of the product the same name, the product keeps its
     /// full labels. The URL, not the name, is the row's identity, so a shorter name updates the same row.
+    ///
+    /// A title can say every value at once: "Creatine Monohydrate Powder - 300g, 500g &amp; 1kg" named its three sizes
+    /// all alike, at three prices (2026-12-25). Then the label is written even though the title has it.
     /// </remarks>
     internal static List<string> RowNames(string title, IReadOnlyList<IReadOnlyList<string>> labels)
     {
         var trimmed = labels.Select(values => RowName(title, WithoutRepeats(title, values))).ToList();
-        return trimmed.Distinct(StringComparer.OrdinalIgnoreCase).Count() == trimmed.Count
-            ? trimmed
-            : labels.Select(values => RowName(title, values)).ToList();
+        if (AllDifferent(trimmed))
+            return trimmed;
+
+        var full = labels.Select(values => RowName(title, values)).ToList();
+        return AllDifferent(full)
+            ? full
+            : labels.Select(values => values.Count == 0 ? title : $"{title} - {string.Join(" / ", values)}").ToList();
     }
+
+    private static bool AllDifferent(List<string> names) =>
+        names.Distinct(StringComparer.OrdinalIgnoreCase).Count() == names.Count;
 
     private static string RowName(string title, IReadOnlyList<string> values)
     {
@@ -587,7 +599,7 @@ public sealed partial class ShopifyStoreScraper(
         return host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host;
     }
 
-    [GeneratedRegex(@"\b(package|shipping|order|delivery|route)\s+(protection|insurance)\b|\bmembership\b|\bwarranty\b|\bbuild\s+(your|a)\s+(own\s+)?bundle\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(package|shipping|order|delivery|route)\s+(protection|insurance)\b|\bmembership\b|\bwarranty\b|\bsatisfaction\s+guarantee\b|\bbuild\s+(your|a)\s+(own\s+)?bundle\b", RegexOptions.IgnoreCase)]
     private static partial Regex NonProductServiceRegex();
 
     [GeneratedRegex(@"\bbest\s+before\b|\bexpir(es|y|ation)\b|\bshort[\s-]?dated\b", RegexOptions.IgnoreCase)]
