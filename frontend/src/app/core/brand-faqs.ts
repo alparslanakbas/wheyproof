@@ -9,14 +9,10 @@ export interface BrandFaqInput {
   topCategoryLabel: string | null;
 }
 
-// "{brand} coupon code" searches were the largest query group landing on the
-// Turkish site's brand pages, yet the page was a product list: the body said
-// "coupon" three times and had no heading about coupons. Visitors didn't find
-// what they searched for, and search engines matched the page weakly.
-//
-// These questions fill that gap. Two rules:
+// Two rules:
 // 1. NO invented coupons. When we have no code, we say so: meeting an expired
-//    code at checkout is worse than having no code at all.
+//    code at checkout is worse than having no code at all. Only a brand with a
+//    code gets the questions about codes; the others get one honest answer.
 // 2. Answers don't speculate about the brand (we don't know its sale
 //    calendar); they rest ONLY on our own data.
 export interface BrandCategoryFaqInput {
@@ -83,7 +79,7 @@ export function buildBrandFaqs(input: BrandFaqInput): FaqItem[] {
 
   const couponAnswer = hasCoupon
     ? `Yes. We currently have ${couponCodes.length === 1 ? 'one verified code' : `${couponCodes.length} verified codes`} for ${brandName}: ${couponCodes.join(', ')}. Codes aren't collected automatically; we check each one by hand and remove it when it expires. The brand's terms can still change at checkout.`
-    : `We don't have an active, verified coupon code for ${brandName} right now. When we can't find one, we don't list made-up codes: trying an expired code at checkout is more annoying than having none. Instead, you can follow the brand's real price drops on this page; a well-timed purchase often saves more than a code would.`;
+    : `We have none we could verify right now. We check codes by hand and would rather leave the page without one than list a code that fails at checkout. What we can show is when a ${brandName} price really drops, measured against the price history we collect.`;
 
   const trackingAnswer = totalProducts
     ? `We check ${totalProducts} products from ${brandName} four times a day and record the price on every check, so we see a price drop without waiting for the brand to announce it.`
@@ -100,7 +96,7 @@ export function buildBrandFaqs(input: BrandFaqInput): FaqItem[] {
       answer: couponAnswer,
     },
     {
-      question: `How can I buy ${brandName} for less without a coupon code?`,
+      question: `How can I buy ${brandName} for less${hasCoupon ? ' without a coupon code' : ''}?`,
       answer:
         'A product\'s price doesn\'t stay fixed all year. The "Lowest in 30 days" label shows the product is at its cheapest point of the last month right now, usually the most sensible moment to buy. If you are not in a hurry, add it to your watchlist and get notified when the price drops.',
     },
@@ -117,10 +113,14 @@ export function buildBrandFaqs(input: BrandFaqInput): FaqItem[] {
       question: `How deep do ${brandName} discounts go?`,
       answer: depthAnswer,
     },
-    {
-      question: 'Why do coupon codes look different on every site?',
-      answer:
-        'Most coupon sites collect codes automatically and never remove expired ones, so you see dozens of conflicting "codes" for the same brand. We only list codes we have checked by hand, and when we can\'t verify one we leave the page without a code rather than fill it.',
-    },
+    ...(hasCoupon
+      ? [
+          {
+            question: 'Why do coupon codes look different on every site?',
+            answer:
+              'Most coupon sites collect codes automatically and never remove expired ones, so you see dozens of conflicting "codes" for the same brand. We only list codes we have checked by hand, and when we can\'t verify one we leave the page without a code rather than fill it.',
+          },
+        ]
+      : []),
   ];
 }

@@ -58,4 +58,20 @@ describe('BrandPage: comparisonPairSlug', () => {
     component.brandName.set('Huel');
     expect(component.comparisonBrands()).toEqual([]);
   });
+
+  // All 206 US brand pages were titled "... Coupon Codes" while the site had no US code (25 Dec 2026).
+  it('calls itself a coupon page only when there is a code', () => {
+    const coupon = (code: string | null) => ({ id: 1, brandName: 'Huel', seller: null, code, description: '', validUntil: null, lastVerifiedAt: '' });
+    component.brandName.set('Huel');
+    const title = () => {
+      component.setMeta('Huel');
+      return document.title;
+    };
+
+    expect(title()).toMatch(/^Huel Prices and Deals 20\d\d/);
+    component.coupons.set([coupon(null)]);
+    expect(title()).toMatch(/^Huel Prices and Deals 20\d\d/);
+    component.coupons.set([coupon('SAVE10')]);
+    expect(title()).toMatch(/^Huel Coupon Codes and Deals 20\d\d/);
+  });
 });

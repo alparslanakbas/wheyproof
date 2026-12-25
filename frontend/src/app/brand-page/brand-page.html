@@ -44,7 +44,7 @@
                 <a [routerLink]="[]" [queryParams]="{ seller: null, page: null }" queryParamsHandling="merge" class="text-[var(--noc-accent)] hover:underline">brand page</a>.
               </p>
             } @else {
-              <h1 class="text-[38px] font-medium tracking-[-0.03em] sm:text-[42px]">{{ brandName() }} Coupon Codes and Deals</h1>
+              <h1 class="text-[38px] font-medium tracking-[-0.03em] sm:text-[42px]">{{ brandName() }} {{ hasCode() ? 'Coupon Codes' : 'Prices' }} and Deals</h1>
               <p class="mt-2 max-w-2xl text-[15px] text-[var(--noc-neutral-300)]">
                 {{ totalCount() | number }} products, checked four times a day. We track {{ brandName() }} prices continuously; the
                 discounts shown rest on the price history we collect, not on the brand's claims.
@@ -95,14 +95,13 @@
         </div>
       }
 
-      <!-- Coupon status. Saying something when there is NO code matters: a
-           visitor from a "{brand} coupon code" search wants to know whether
-           one exists. Leaving it blank left them unanswered and made the page
-           look unrelated to the query. -->
+      <!-- Coupon status, said even when there is NO code: a visitor looking
+           for one gets an answer. One line then, without a heading that
+           promises codes. -->
       @if (!fixedCategory()) {
         <div id="coupons" class="mt-6 scroll-mt-24">
-          <h2 class="mb-2 text-[11px] font-medium uppercase tracking-[0.1em] text-[var(--noc-neutral-500)]">{{ brandName() }} Coupon Codes</h2>
           @if (coupons().length > 0) {
+            <h2 class="mb-2 text-[11px] font-medium uppercase tracking-[0.1em] text-[var(--noc-neutral-500)]">{{ brandName() }} {{ hasCode() ? 'Coupon Codes' : 'Offers' }}</h2>
             <div class="flex flex-wrap items-center gap-2">
               @for (coupon of coupons(); track coupon.id) {
                 <div class="flex items-center gap-2 rounded-[8px] border border-dashed border-[var(--noc-accent)] px-3 py-1.5 text-xs">
@@ -120,9 +119,7 @@
             </p>
           } @else {
             <p class="max-w-2xl text-[13px] leading-6 text-[var(--noc-neutral-500)]">
-              We don't have an active, verified coupon code for {{ brandName() }} right now. When we can't find one, we don't
-              list made-up codes: trying an expired code at checkout is more annoying than having none. Instead, follow the
-              brand's real price drops in the list below.
+              We have no verified coupon code for {{ brandName() }} right now. When one of its prices really drops, the list below says so.
             </p>
           }
         </div>
@@ -425,7 +422,7 @@
 
       @if (brandFaqs().length > 0) {
         <section class="mt-[45px]">
-          <h2 class="mb-4 text-lg font-medium">{{ brandName() }} Coupon Codes: Frequently Asked Questions</h2>
+          <h2 class="mb-4 text-lg font-medium">{{ brandName() }}{{ hasCode() ? ' Coupon Codes' : '' }}: Frequently Asked Questions</h2>
           <div class="flex flex-col gap-2">
             @for (item of brandFaqs(); track item.question) {
               <details class="group rounded-[8px] border border-[var(--noc-divider)] px-4 py-3">

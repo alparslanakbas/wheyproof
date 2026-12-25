@@ -86,9 +86,8 @@ export class BrandPage implements OnInit {
     });
   });
 
-  // Brand FAQ, only on the brand's main page (not the intersection), where
-  // "coupon code" searches land. Computed because it depends on the coupons
-  // and the brand stats.
+  // Brand FAQ, only on the brand's main page (not the intersection). Computed
+  // because it depends on the coupons and the brand stats.
   protected readonly brandFaqs = computed(() => {
     if (this.fixedCategory()) return [];
     const brand = this.brandName();
@@ -110,6 +109,10 @@ export class BrandPage implements OnInit {
 
   protected readonly brandName = signal<string>('');
   protected readonly coupons = signal<Coupon[]>([]);
+  // Only a real code makes this a coupon page; a sale that applies by itself
+  // ("No code needed") doesn't. Until 25 Dec 2026 all 206 US brand pages were
+  // titled "... Coupon Codes" while the site had no US code at all.
+  protected readonly hasCode = computed(() => this.coupons().some((c) => c.code !== null));
   protected readonly otherBrands = signal<string[]>([]);
   // Slugs of the brands that can be compared (core/brand-comparison-index.ts),
   // and the ones this brand has a comparison page with. Most pairs have none.
@@ -261,6 +264,7 @@ export class BrandPage implements OnInit {
     this.fixedCategoryLabel.set('');
     this.brandStats.set(null);
     this.categoryPriceStats.set(null);
+    this.coupons.set([]);
 
     this.dealsService.getFilterOptions().subscribe({
       next: (options) => {
@@ -331,7 +335,9 @@ export class BrandPage implements OnInit {
         });
 
         this.couponsService.getCoupons().subscribe((coupons) => {
+          if (this.brandName() !== match) return; // another brand was opened meanwhile
           this.coupons.set(coupons.filter((c) => c.brandName === match));
+          this.setMeta(match); // the title depends on whether there is a code
         });
 
         // Brand-wide statistics on the brand page, ONLY that category's on the
@@ -589,12 +595,12 @@ export class BrandPage implements OnInit {
     const title = paginatedTitle(
       retailers
         ? `${brand} Prices at Retailers ${year} | ${SITE_NAME}`
-        : `${brand} Coupon Codes and Deals ${year} | ${SITE_NAME}`,
+        : `${brand} ${this.hasCode() ? 'Coupon Codes' : 'Prices'} and Deals ${year} | ${SITE_NAME}`,
       page,
     );
     const description = retailers
       ? `Retailers selling ${brand} and their current prices. Compare the price difference between sellers for the same product on one page.`
-      : `Current ${brand} coupon codes and verified discounts based on real price history. ${SITE_NAME} tracks ${brand} prices every day.`;
+      : `Current ${brand} ${this.hasCode() ? 'coupon codes' : 'prices'} and verified discounts based on real price history. ${SITE_NAME} tracks ${brand} prices every day.`;
 
     this.pageMeta.set({
       title,

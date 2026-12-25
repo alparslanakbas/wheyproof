@@ -11,6 +11,7 @@ import {
 } from '../core/brand-logo';
 import { brandSlug } from '../core/brand-slug';
 import { CATEGORY_LABELS } from '../core/category-labels';
+import { CouponsService } from '../core/coupons.service';
 import { BrandCategoryPair, BrandProductCount, DealsService } from '../core/deals.service';
 import { MARKET } from '../core/market';
 import { buildBreadcrumbJsonLd } from '../core/breadcrumb';
@@ -50,12 +51,15 @@ const byName = (a: BrandDirectoryItem, b: BrandDirectoryItem) => a.name.localeCo
 })
 export class BrandListPage implements OnInit {
   private readonly dealsService = inject(DealsService);
+  private readonly couponsService = inject(CouponsService);
   private readonly pageMeta = inject(PageMetaService);
   private readonly document = inject(DOCUMENT);
 
   protected readonly loading = signal(true);
   protected readonly loadError = signal(false);
   protected readonly brands = signal<BrandDirectoryItem[]>([]);
+  /** Brands we have a verified code for; only these get the link to it. */
+  protected readonly brandsWithCode = signal<ReadonlySet<string>>(new Set());
   protected readonly searchQuery = signal('');
   protected readonly sortMode = signal<BrandSortMode>('product-count');
   protected readonly currentPage = signal(1);
@@ -113,6 +117,10 @@ export class BrandListPage implements OnInit {
         { name: 'Home', path: '/' },
         { name: 'Brands', path: '/brands' },
       ]),
+    );
+
+    this.couponsService.getCoupons().subscribe((coupons) =>
+      this.brandsWithCode.set(new Set(coupons.flatMap((c) => (c.code && c.brandName ? [c.brandName] : [])))),
     );
 
     forkJoin({

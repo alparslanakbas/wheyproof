@@ -198,7 +198,7 @@ async function sitemapParts(origin: string): Promise<Record<SitemapPart, Sitemap
     )
     .join('');
 
-  // Brand pages, aimed at "[brand] coupon code" searches.
+  // Brand pages.
   const brandUrls = filters.brands
     .map(
       (brand) =>

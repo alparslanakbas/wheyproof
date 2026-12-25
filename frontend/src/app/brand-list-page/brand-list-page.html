@@ -191,15 +191,17 @@
               See {{ brand.name }} products
               <i class="ph ph-arrow-right" aria-hidden="true"></i>
             </a>
-            <a
-              [routerLink]="['/brand', brand.slug]"
-              fragment="coupons"
-              class="pa-brand-secondary-action"
-            >
-              <i class="ph ph-ticket" aria-hidden="true"></i>
-              See coupon codes
-              <i class="ph ph-arrow-right" aria-hidden="true"></i>
-            </a>
+            @if (brandsWithCode().has(brand.name)) {
+              <a
+                [routerLink]="['/brand', brand.slug]"
+                fragment="coupons"
+                class="pa-brand-secondary-action"
+              >
+                <i class="ph ph-ticket" aria-hidden="true"></i>
+                See coupon codes
+                <i class="ph ph-arrow-right" aria-hidden="true"></i>
+              </a>
+            }
           </aside>
       }
     </div>
