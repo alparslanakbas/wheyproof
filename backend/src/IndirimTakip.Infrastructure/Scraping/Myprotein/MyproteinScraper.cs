@@ -232,6 +232,10 @@ public sealed partial class MyproteinScraper(
                 Category: null,
                 Price: price,
                 StoreOldPrice: rrp > price ? rrp : null,
+                // The amount states it ("345G - 15servings"). Left unread until 25 Dec 2026, so the price per
+                // serving was worked out from the page's one serving size, which is wrong for a flavour whose
+                // scoop weighs less: 1.48 instead of 1.13 pounds for that 345 g bag.
+                ServingsPerPackage: ProductAttributeParser.ExtractServings(group.Key.Length > 0 ? group.Key : title),
                 BrandName: otherBrand ? brand : null,
                 InStock: inStock.Count > 0,
                 Seller: otherBrand ? "myprotein.com" : null));

@@ -48,6 +48,9 @@ public class MyproteinScraperTests
         var big = Assert.Single(records, r => r.Name == "Impact Whey Protein Powder - 2.5KG - 83servings");
         Assert.Equal(78.49m, big.Price);
         Assert.Equal(89.99m, big.StoreOldPrice);
+        // The amount states the servings, and the price per serving rests on them (25 Dec 2026).
+        Assert.Equal(33, kilo.ServingsPerPackage);
+        Assert.Equal(83, big.ServingsPerPackage);
     }
 
     [Fact]
