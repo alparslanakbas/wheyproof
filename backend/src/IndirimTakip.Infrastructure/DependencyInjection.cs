@@ -47,6 +47,8 @@ public static class DependencyInjection
         // The price summary (precomputed fields on Products) is refreshed after
         // every scrape with one set-based query.
         services.AddScoped<PriceSummaryRefresher>();
+        // The sizes of one product share one page; refreshed with the summary.
+        services.AddScoped<ProductPageRefresher>();
 
         // The edition this instance serves (US site or UK section). It decides
         // which stores are registered below and the currency they must answer in.

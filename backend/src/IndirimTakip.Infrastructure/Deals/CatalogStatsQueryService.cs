@@ -26,31 +26,44 @@ public sealed class CatalogStatsQueryService(AppDbContext db)
     {
         var staleSince = DateTimeOffset.UtcNow.Subtract(DealsQueryService.StaleThreshold);
 
-        // Secondary copies of a product stay OUT of the sitemap; offering duplicate
-        // pages to Google for indexing is pointless (see
-        // DuplicateProductMap).
-        var duplicates = await DuplicateProductMap.BuildAsync(db, cancellationToken);
-        var secondaryIds = duplicates.Keys.ToList();
-
-        return await (
+        var rows = await (
             from p in db.Products
             join b in db.Brands on p.BrandId equals b.Id
             where b.IsActive
-                && !secondaryIds.Contains(p.Id)
                 && p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).Select(ph => ph.ScrapedAt).FirstOrDefault() >= staleSince
-            select new SitemapEntryDto(
-                p.Id,
-                p.Name,
+            select new
+            {
+                PageId = p.PageProductId ?? p.Id,
+                PageName = p.PageName ?? p.Name,
                 // <lastmod> is not the last SCRAPE but the moment the content last
                 // really changed. The scrape measures the whole catalog every 6
                 // hours, so every URL used to carry the same stamp and Google
                 // ignored the signal (see Product.ContentUpdatedAt).
-                p.ContentUpdatedAt
+                LastModifiedAt = p.ContentUpdatedAt
                     ?? p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).Select(ph => ph.ScrapedAt).FirstOrDefault(),
-                p.Description != null || p.NutritionJson != null,
-                p.PriceHistories.Select(ph => ph.Price).Distinct().Count() > 1))
+                HasReviewContent = p.Description != null || p.NutritionJson != null,
+                PriceMoved = p.PriceHistories.Select(ph => ph.Price).Distinct().Count() > 1,
+            })
             .AsNoTracking()
             .ToListAsync(cancellationToken);
+
+        // Secondary copies of a product page stay OUT of the sitemap; offering
+        // duplicate pages to Google for indexing is pointless (see
+        // DuplicateProductMap).
+        var secondaryPages = await DuplicateProductMap.BuildAsync(db, cancellationToken);
+
+        // One entry per page: it changed when any of its sizes did, and one size
+        // whose price moved is enough to index it (DealDto.PriceMoved).
+        return rows
+            .GroupBy(r => r.PageId)
+            .Where(page => !secondaryPages.ContainsKey(page.Key))
+            .Select(page => new SitemapEntryDto(
+                page.Key,
+                page.First().PageName,
+                page.Max(r => r.LastModifiedAt),
+                page.Any(r => r.HasReviewContent),
+                page.Any(r => r.PriceMoved)))
+            .ToList();
     }
 
     // For the home page's live scraping strip: summary numbers computed live on

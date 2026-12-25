@@ -1,0 +1,47 @@
+<fieldset>
+  <legend class="mb-2 text-sm font-medium">
+    Pick {{ word() === 'size' ? 'a size' : 'an option' }}
+    <span class="ml-1 text-[11px] font-normal text-[var(--noc-neutral-500)]">{{ sizes().length }} in total, cheapest first</span>
+  </legend>
+
+  <div class="grid gap-2 sm:grid-cols-2">
+    @for (row of rows(); track row.size.productId) {
+      <label
+        [hidden]="row.hidden"
+        class="flex cursor-pointer items-center gap-3 rounded-[8px] border px-3 py-2.5 transition-colors"
+        [class]="row.size.productId === selectedId()
+          ? 'border-[var(--noc-accent)] bg-[color-mix(in_srgb,var(--noc-accent)_10%,transparent)]'
+          : 'border-[var(--noc-divider)] hover:bg-[color-mix(in_srgb,var(--noc-text)_5%,transparent)]'"
+      >
+        <input
+          type="radio"
+          name="product-size"
+          [value]="row.size.productId"
+          [checked]="row.size.productId === selectedId()"
+          (change)="picked.emit(row.size)"
+          class="shrink-0 accent-[var(--noc-accent)]"
+        />
+        <span class="min-w-0 flex-1">
+          <span class="block text-[13px] font-medium leading-snug">{{ row.label }}</span>
+          @if (row.measure) {
+            <span class="block text-[11px] text-[var(--noc-neutral-500)]">{{ row.measure }}</span>
+          }
+        </span>
+        <span class="flex shrink-0 flex-col items-end gap-1">
+          <span class="text-[13px] font-bold">{{ row.size.currentPrice | price }}</span>
+          @if (row.size.inStock === false) {
+            <span class="pa-outofstock-badge">Out of stock</span>
+          } @else if (row.size.discountPercent > 0) {
+            <span class="pa-positive-badge">Real drop {{ row.size.discountPercent }}%</span>
+          }
+        </span>
+      </label>
+    }
+  </div>
+
+  @if (hiddenCount() > 0) {
+    <button type="button" class="mt-2 text-xs font-medium text-[var(--noc-accent)] hover:underline" (click)="showAll.set(true)">
+      Show all {{ sizes().length }} {{ word() }}s
+    </button>
+  }
+</fieldset>

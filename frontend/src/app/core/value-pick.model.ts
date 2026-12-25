@@ -4,6 +4,9 @@
 export interface ValuePick {
   productId: number;
   productName: string;
+  /** Same as in Deal: the page the size belongs to. */
+  pageProductId?: number;
+  pageName?: string | null;
   brandName: string;
   imageUrl: string | null;
   size: string | null;

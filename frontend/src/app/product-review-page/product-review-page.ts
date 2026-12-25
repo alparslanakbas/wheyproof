@@ -1,8 +1,9 @@
-import { DOCUMENT, DecimalPipe, isPlatformServer } from '@angular/common';
+import { DOCUMENT, DecimalPipe, Location, isPlatformServer } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, PLATFORM_ID, RESPONSE_INIT, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, PLATFORM_ID, RESPONSE_INIT, afterNextRender, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { forkJoin, of } from 'rxjs';
+import { of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
 import { dedupeSameDaySamePrice, hoverAlign, nearestPointIndex, tooltipDateLabel } from '../core/chart-hover';
@@ -15,13 +16,15 @@ import { CategoryPriceStats } from '../core/category-price-stats.model';
 import { Deal } from '../core/deal.model';
 import { DealsService } from '../core/deals.service';
 import { displayName } from '../core/display-name';
+import { LatestRequest } from '../core/latest-request';
 import { MARKET, formatWholePrice } from '../core/market';
 import { PageMetaService, upsertJsonLdScript } from '../core/page-meta.service';
 import { PricePipe } from '../core/price.pipe';
 import { PricePoint } from '../core/price-history.model';
 import { PriceHistoryService } from '../core/price-history.service';
+import { followProductMove, productMove, productPageId, productPageName, productPath, reviewPath, sizeFragment } from '../core/product-link';
+import { nameSizeInAddress, sizeIdFromFragment, sizeLabel, sizeToShow, sizeWord } from '../core/product-sizes';
 import { formatRelativeTime } from '../core/relative-time';
-import { slugify } from '../core/slugify';
 import {
   PROTEIN_REFERENCE_GRAMS,
   pricePerServing,
@@ -29,6 +32,7 @@ import {
   proteinReferenceCost,
 } from '../core/value-metrics';
 import { buildAreaPath, buildLinePath, toCoordinates } from '../core/spark-chart';
+import { ProductSizes } from '../product-sizes/product-sizes';
 import { SiteHeader } from '../site-header/site-header';
 import { showNotFound } from '../core/not-found-navigation';
 
@@ -51,7 +55,7 @@ interface NutritionRow {
 // honest note, so we don't look one-sided.
 @Component({
   selector: 'app-product-review-page',
-  imports: [PricePipe, DecimalPipe, RouterLink, SiteHeader],
+  imports: [PricePipe, DecimalPipe, RouterLink, SiteHeader, ProductSizes],
   templateUrl: './product-review-page.html',
 })
 export class ProductReviewPage implements OnInit {
@@ -62,12 +66,38 @@ export class ProductReviewPage implements OnInit {
   private readonly priceHistoryService = inject(PriceHistoryService);
   private readonly pageMeta = inject(PageMetaService);
   private readonly document = inject(DOCUMENT);
+  private readonly location = inject(Location);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly responseInit = inject(RESPONSE_INIT, { optional: true });
   private readonly isServer = isPlatformServer(inject(PLATFORM_ID));
 
   protected readonly loading = signal(true);
   protected readonly loadError = signal(false);
-  protected readonly deal = signal<Deal | null>(null);
+  // One review per product page. A product sold in several sizes is reviewed
+  // one size at a time, since price, history and value per serving are the
+  // size's own.
+  private readonly page = signal<Deal | null>(null);
+  protected readonly sizes = computed(() => this.page()?.sizes ?? []);
+  protected readonly title = computed(() => {
+    const page = this.page();
+    return page ? displayName(productPageName(page)) : '';
+  });
+
+  private readonly sizeFromAddress = signal<number | null>(null);
+  private readonly pickedId = linkedSignal(() => this.sizeFromAddress());
+  /** The size on screen; every number below is about this one. */
+  protected readonly deal = computed(() => {
+    const page = this.page();
+    return page ? sizeToShow(page, this.pickedId()) : null;
+  });
+  /** "2 lb"; null for a product sold in one size, whose name says it. */
+  protected readonly shownLabel = computed(() => {
+    const deal = this.deal();
+    return deal?.pageName ? displayName(sizeLabel(deal)) : null;
+  });
+  protected readonly shownWord = computed(() => (this.sizes().length > 1 ? sizeWord(this.sizes()) : 'product'));
+  protected readonly productPath = productPath;
+  protected readonly sizeFragment = sizeFragment;
 
   // A list built entirely from our own data, in place of the brand's copy;
   // see the note in core/product-facts.ts.
@@ -76,6 +106,8 @@ export class ProductReviewPage implements OnInit {
     return deal ? buildProductFacts(deal) : [];
   });
   protected readonly points = signal<PricePoint[]>([]);
+  protected readonly loadingHistory = signal(false);
+  private readonly historyRequest = new LatestRequest();
   protected readonly categoryStats = signal<CategoryPriceStats | null>(null);
   protected readonly similarProducts = signal<Deal[]>([]);
   // "Best value per serving in this category": /api/best-value-per-serving
@@ -115,6 +147,21 @@ export class ProductReviewPage implements OnInit {
     return { diffPercent, isCheaper: diffPercent < 0 };
   });
 
+  constructor() {
+    effect(() => {
+      const deal = this.deal();
+      if (deal) untracked(() => this.loadHistory(deal.productId));
+    });
+
+    // After the first render, like deals-list.ts: the server never sees the
+    // part after the "#", and hydration has to find what the server rendered.
+    afterNextRender(() => {
+      this.route.fragment
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((fragment) => this.sizeFromAddress.set(sizeIdFromFragment(fragment)));
+    });
+  }
+
   ngOnInit(): void {
     this.route.paramMap.subscribe((params) => {
       const id = Number(params.get('id'));
@@ -126,52 +173,28 @@ export class ProductReviewPage implements OnInit {
     });
   }
 
+  protected pickSize(size: Deal): void {
+    this.pickedId.set(size.productId);
+    nameSizeInAddress(this.location, size.productId);
+  }
+
   private load(id: number, slug: string | null): void {
     this.loading.set(true);
     this.loadError.set(false);
 
-    forkJoin({
-      deal: this.dealsService.getProductById(id),
-      history: this.priceHistoryService.get(id, HISTORY_DAYS).pipe(catchError(() => of({ points: [] as PricePoint[] }))),
-    }).subscribe({
-      next: ({ deal, history }) => {
-        // A missing or outdated slug (the product was renamed) goes to the
-        // canonical URL. Before 2026-10-06 the slugless URL answered 404 and a
-        // wrong slug 200 + canonical; same mechanism as the product page's
-        // ensureCanonicalSlug, which server.ts turns into a 301 during SSR. No
-        // redirect for an empty slug (a name without letters or digits): the
-        // empty segment leads back to the slugless URL, an endless loop.
-        const canonicalSlug = slugify(deal.productName);
-        if (canonicalSlug && slug !== canonicalSlug) {
-          this.router.navigate(['/review', deal.productId, canonicalSlug], {
-            replaceUrl: true,
-            queryParamsHandling: 'preserve',
-          });
+    this.dealsService.getProductById(id).subscribe({
+      next: (page) => {
+        // An outdated address (a size's own from before the sizes shared a
+        // page, a missing or old name) goes to the right one, as on the
+        // product page; server.ts turns it into a 301 during SSR.
+        const move = productMove(page, id, slug);
+        if (move) {
+          followProductMove(this.router, '/review', move);
           return;
         }
-        this.deal.set(deal);
-        // Drop same-day/same-price repeats, or hover shows the same date over
-        // and over (the same bug the modal had).
-        this.points.set(dedupeSameDaySamePrice(history.points));
-        this.setMeta(deal, this.points().length);
-        this.loading.set(false);
-
-        this.bestValueInCategory.set([]);
-        if (deal.category) {
-          this.dealsService.getCategoryPriceStats(deal.category).subscribe((stats) => this.categoryStats.set(stats));
-          this.dealsService
-            .getAllProducts({ categories: [deal.category], pageSize: SIMILAR_PRODUCTS_LIMIT + 1 })
-            .subscribe((result) => this.similarProducts.set(result.items.filter((d) => d.productId !== id).slice(0, SIMILAR_PRODUCTS_LIMIT)));
-          this.dealsService
-            .getBestValuePerServing({ category: deal.category, pageSize: BEST_VALUE_LIMIT + 1 })
-            .subscribe({
-              next: (result) => this.bestValueInCategory.set(result.items.filter((d) => d.productId !== id).slice(0, BEST_VALUE_LIMIT)),
-              // With no serving data in the category the endpoint can return
-              // 404; the section then stays hidden and the main content is
-              // unaffected.
-              error: () => this.bestValueInCategory.set([]),
-            });
-        }
+        // The effect above fetches the price history; the page shows once it is here.
+        this.page.set(page);
+        this.loadCategory(page);
       },
       error: (err: HttpErrorResponse) => {
         this.loading.set(false);
@@ -186,6 +209,48 @@ export class ProductReviewPage implements OnInit {
         if (this.responseInit) this.responseInit.status = 503;
       },
     });
+  }
+
+  private loadHistory(productId: number): void {
+    this.loadingHistory.set(true);
+    this.hoverIndex.set(null);
+    const history = this.priceHistoryService.get(productId, HISTORY_DAYS).pipe(catchError(() => of({ points: [] as PricePoint[] })));
+    this.historyRequest.run(history, {
+      next: ({ points }) => {
+        // Drop same-day/same-price repeats, or hover shows the same date over
+        // and over (the same bug the modal had).
+        this.points.set(dedupeSameDaySamePrice(points));
+        this.loadingHistory.set(false);
+
+        const deal = this.deal();
+        if (!deal || !this.loading()) return;
+        this.setMeta(deal, this.points().length);
+        this.loading.set(false);
+      },
+    });
+  }
+
+  private loadCategory(page: Deal): void {
+    this.bestValueInCategory.set([]);
+    if (!page.category) return;
+
+    // The other sizes of this product aren't alternatives to it.
+    const others = (items: Deal[]) => items.filter((d) => productPageId(d) !== productPageId(page));
+    const own = Math.max(1, this.sizes().length);
+
+    this.dealsService.getCategoryPriceStats(page.category).subscribe((stats) => this.categoryStats.set(stats));
+    this.dealsService
+      .getAllProducts({ categories: [page.category], pageSize: SIMILAR_PRODUCTS_LIMIT + own })
+      .subscribe((result) => this.similarProducts.set(others(result.items).slice(0, SIMILAR_PRODUCTS_LIMIT)));
+    this.dealsService
+      .getBestValuePerServing({ category: page.category, pageSize: BEST_VALUE_LIMIT + own })
+      .subscribe({
+        next: (result) => this.bestValueInCategory.set(others(result.items).slice(0, BEST_VALUE_LIMIT)),
+        // With no serving data in the category the endpoint can return
+        // 404; the section then stays hidden and the main content is
+        // unaffected.
+        error: () => this.bestValueInCategory.set([]),
+      });
   }
 
   // Price per serving for any Deal (every row of the comparison tables),
@@ -334,13 +399,9 @@ export class ProductReviewPage implements OnInit {
     if (d) this.priceHistoryService.trackStoreClick(d.productId);
   }
 
-  protected productLink(d: Deal): string[] {
-    return ['/product', String(d.productId), slugify(d.productName)];
-  }
-
   private setMeta(deal: Deal, historyDays: number): void {
-    const slug = slugify(deal.productName);
-    const name = displayName(deal.productName);
+    const name = displayName(productPageName(deal));
+    const path = reviewPath(deal);
     // No year in the title on purpose: a hard-coded year makes every title
     // look stale the following year, and Google reads dates elsewhere.
     const title = buildPageTitle(name, 'Review', deal.brandName);
@@ -348,7 +409,8 @@ export class ProductReviewPage implements OnInit {
     // wants the price. The day count and discount claim only appear when
     // the data supports them (see core/meta-description.ts).
     const description = buildReviewDescription({
-      displayName: name,
+      // With its size: the price is that size's.
+      displayName: displayName(deal.productName),
       priceText: formatPriceText(deal.currentPrice),
       discountPercent: deal.discountPercent,
       historyDays,
@@ -364,7 +426,7 @@ export class ProductReviewPage implements OnInit {
     this.pageMeta.set({
       title,
       description,
-      canonicalPath: `/review/${deal.productId}/${slug}`,
+      canonicalPath: path,
       ogType: 'article',
       ogImage: deal.imageUrl ?? undefined,
       noIndex: true,
@@ -381,13 +443,13 @@ export class ProductReviewPage implements OnInit {
       description: buildProductJsonLdDescription(deal),
       offers: {
         '@type': 'Offer',
-        url: `${origin}/product/${deal.productId}/${slug}`,
+        url: `${origin}${productPath(deal)}`,
         priceCurrency: MARKET.currency,
         price: deal.currentPrice.toFixed(2),
         ...offerAvailability(deal.inStock),
       },
       // No aggregateRating: the rating comes from the store's site, and Google
-      // forbids marking up ratings taken from another site (see deals-list.ts).
+      // forbids marking up ratings taken from another site (see product-page-meta.ts).
       ...(this.nutritionRows().length > 0
         ? {
             additionalProperty: this.nutritionRows().map((r) => ({
@@ -406,7 +468,7 @@ export class ProductReviewPage implements OnInit {
       buildBreadcrumbJsonLd(this.document, [
         { name: 'Home', path: '/' },
         ...(deal.category ? [{ name: this.categoryLabel(deal.category), path: `/category/${deal.category}` }] : []),
-        { name: `${name} Review`, path: `/review/${deal.productId}/${slug}` },
+        { name: `${name} Review`, path },
       ]),
     );
   }

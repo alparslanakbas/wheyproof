@@ -320,8 +320,15 @@ namespace IndirimTakip.Infrastructure.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<string>("PageName")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<DateTimeOffset?>("PageNotFoundAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("PageProductId")
+                        .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("PriceSummaryUpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -364,6 +371,8 @@ namespace IndirimTakip.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BrandId");
+
+                    b.HasIndex("PageProductId");
 
                     b.ToTable("Products");
                 });

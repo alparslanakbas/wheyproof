@@ -10,7 +10,7 @@ import { MARKET } from '../core/market';
 import { PageMetaService, upsertJsonLdScript } from '../core/page-meta.service';
 import { PricePipe } from '../core/price.pipe';
 import { SITE_NAME } from '../core/site-identity';
-import { slugify } from '../core/slugify';
+import { productPath, sizeFragment } from '../core/product-link';
 import { pricePerServing, servingsInPackage } from '../core/value-metrics';
 import { SiteHeader } from '../site-header/site-header';
 
@@ -161,9 +161,8 @@ export class ProteinCalculatorPage implements OnInit {
     this.weightUnit.set(unit);
   }
 
-  protected productLink(deal: Deal): string[] {
-    return ['/product', String(deal.productId), slugify(deal.productName)];
-  }
+  protected readonly productPath = productPath;
+  protected readonly sizeFragment = sizeFragment;
 
   protected onSearchChange(value: string): void {
     this.searchQuery.set(value);

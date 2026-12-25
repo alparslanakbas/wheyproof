@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using IndirimTakip.Core.Entities;
 using IndirimTakip.Core.Scraping;
+using IndirimTakip.Infrastructure.Deals;
 using IndirimTakip.Infrastructure.Subscribers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -11,6 +12,7 @@ namespace IndirimTakip.Infrastructure.Scraping;
 public class ScrapeIngestionService(
     AppDbContext db,
     ProductWatchNotifier watchNotifier,
+    ProductPageRefresher productPages,
     IndexNowClient indexNow,
     IConfiguration configuration,
     ILogger<ScrapeIngestionService> logger)
@@ -207,10 +209,9 @@ public class ScrapeIngestionService(
             .ToDictionary(g => g.Key, g => g.ToList());
 
         var touchedProducts = new List<Product>();
-        // Only products seen for the FIRST TIME in this scrape, to report new URLs to
-        // IndexNow. The protocol requires not resubmitting unchanged URLs; a price
-        // change doesn't change the URL, so only new products are collected here.
         var newProducts = new List<Product>();
+        // Known products whose price moved in this scrape, for IndexNow (see below).
+        var movedIds = new List<int>();
 
         foreach (var scraped in scrapedProducts)
         {
@@ -309,6 +310,8 @@ public class ScrapeIngestionService(
 
                 if (meaningfulChange)
                     product.ContentUpdatedAt = DateTimeOffset.UtcNow;
+                if (previousPrice is not null && previousPrice != scraped.Price)
+                    movedIds.Add(product.Id);
 
                 product.Name = scraped.Name;
                 // The brand is updated too. It used to be set only when the product
@@ -393,18 +396,53 @@ public class ScrapeIngestionService(
         // this runs here.
         await watchNotifier.CheckAndNotifyAsync(touchedProducts.Select(p => p.Id).ToList(), cancellationToken);
 
-        // Report new product URLs to search engines. The product id is only final
-        // after saving, so this runs here.
-        if (newProducts.Count > 0 && indexNow.IsEnabled)
+        // A new size joins its product's page now, not at the end of the cycle an
+        // hour later; until then it would be a page of its own.
+        if (newProducts.Count > 0)
+            await productPages.RefreshAsync(cancellationToken);
+
+        // Report to search engines the pages that have just opened to them. A
+        // product page says noindex until a price of the product has moved
+        // (DealDto.PriceMoved), so the moment to report it is the first move, not
+        // the day the product appears: until 2026-12-25 new products were reported,
+        // all of them noindex pages.
+        if (movedIds.Count > 0 && indexNow.IsEnabled)
         {
             var frontendBaseUrl = configuration["FrontendBaseUrl"] ?? "https://www.wheyproof.com";
-            var urls = newProducts
-                .Select(p => ProductPageUrl(frontendBaseUrl, p.Id, p.Name))
+            var urls = (await PagesOfFirstMovesAsync(db, movedIds, scrapedAt, cancellationToken))
+                .Select(page => ProductPageUrl(frontendBaseUrl, page.Id, page.Name))
                 .ToList();
-            await indexNow.SubmitAsync(urls, cancellationToken);
+            if (urls.Count > 0)
+                await indexNow.SubmitAsync(urls, cancellationToken);
         }
 
         return scrapedProducts.Count;
+    }
+
+    /// <summary>The pages of the products that had only one price before <paramref name="scrapedAt"/>.</summary>
+    internal static async Task<IReadOnlyList<(int Id, string Name)>> PagesOfFirstMovesAsync(
+        AppDbContext db, IReadOnlyCollection<int> movedIds, DateTimeOffset scrapedAt, CancellationToken cancellationToken)
+    {
+        // A second back: the database keeps microseconds, so this scrape's own points can read as slightly earlier
+        // than scrapedAt and would count as an earlier move.
+        var before = scrapedAt.AddSeconds(-1);
+        var firstMoves = await db.PriceHistories
+            .AsNoTracking()
+            .Where(ph => movedIds.Contains(ph.ProductId) && ph.ScrapedAt < before)
+            .GroupBy(ph => ph.ProductId)
+            .Where(g => g.Min(ph => ph.Price) == g.Max(ph => ph.Price))
+            .Select(g => g.Key)
+            .ToListAsync(cancellationToken);
+        if (firstMoves.Count == 0)
+            return [];
+
+        var pages = await db.Products
+            .AsNoTracking()
+            .Where(p => firstMoves.Contains(p.Id))
+            .Select(p => new { Id = p.PageProductId ?? p.Id, Name = p.PageName ?? p.Name })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        return pages.Select(p => (p.Id, p.Name)).ToList();
     }
 
     /// <summary>

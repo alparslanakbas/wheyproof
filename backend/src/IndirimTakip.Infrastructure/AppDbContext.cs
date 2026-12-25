@@ -61,6 +61,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             p.Property(x => x.NutritionLabelImageUrl).HasMaxLength(1000);
             p.Property(x => x.NutritionLabelReadUrl).HasMaxLength(1000);
             p.Property(x => x.NutritionLabelStatus).HasMaxLength(300);
+            p.Property(x => x.PageName).HasMaxLength(500);
+            p.HasIndex(x => x.PageProductId);
             p.HasOne(x => x.Brand)
                 .WithMany(x => x.Products)
                 .HasForeignKey(x => x.BrandId)

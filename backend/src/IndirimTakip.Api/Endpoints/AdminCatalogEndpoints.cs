@@ -93,6 +93,10 @@ internal static class AdminCatalogEndpoints
                     await scope.ServiceProvider.GetRequiredService<PriceSummaryRefresher>()
                         .RefreshAsync(lifetime.ApplicationStopping);
 
+                    // Then the product pages: which sizes are current decides a page's name.
+                    await scope.ServiceProvider.GetRequiredService<ProductPageRefresher>()
+                        .RefreshAsync(lifetime.ApplicationStopping);
+
                     await scope.ServiceProvider.GetRequiredService<IPublicCacheRefresher>()
                         .RefreshAsync(lifetime.ApplicationStopping);
 

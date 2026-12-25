@@ -69,6 +69,10 @@ public class ScrapingBackgroundService(
         await services.GetRequiredService<PriceSummaryRefresher>()
             .RefreshAsync(cancellationToken);
 
+        // Then the product pages: which sizes are current decides a page's name.
+        await services.GetRequiredService<ProductPageRefresher>()
+            .RefreshAsync(cancellationToken);
+
         await services.GetRequiredService<IPublicCacheRefresher>()
             .RefreshAsync(cancellationToken);
 

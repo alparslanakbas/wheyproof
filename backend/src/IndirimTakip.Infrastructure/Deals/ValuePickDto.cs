@@ -20,7 +20,10 @@ public sealed record ValuePickDto(
     // Out-of-stock products never make the list; null = the store doesn't report stock.
     bool? InStock,
     // Store URL with the affiliate code applied (see DealDto.StoreUrl).
-    string StoreUrl);
+    string StoreUrl,
+    // The page of this size (see DealDto.PageProductId).
+    int PageProductId,
+    string? PageName);
 
 /// <param name="EligibleCount">Products with a computable price per kg that passed the guards (before one per brand is taken).</param>
 public sealed record ValuePicksDto(IReadOnlyList<ValuePickDto> Items, int EligibleCount);

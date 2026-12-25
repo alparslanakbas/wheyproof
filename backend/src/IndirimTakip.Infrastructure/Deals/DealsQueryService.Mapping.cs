@@ -44,6 +44,8 @@ public partial class DealsQueryService
             Seller: row.Product.Seller,
             AffiliateLinkBuilder.Apply(row.Product.Url, affiliateOptions.Value),
             LowestSince: TrackedLow.Since(atThirtyDayLow, latest.Price,
-                row.Product.TrackedSince, row.Product.LowestTrackedPrice, DateTimeOffset.UtcNow));
+                row.Product.TrackedSince, row.Product.LowestTrackedPrice, DateTimeOffset.UtcNow),
+            PageProductId: row.Product.PageProductId ?? row.Product.Id,
+            PageName: row.Product.PageName);
     }
 }

@@ -30,6 +30,17 @@ describe('upsertJsonLdScript', () => {
       expect(JSON.parse(client.textContent!).name).toBe('new');
     });
 
+    // A product page's block is a Product, or a ProductGroup when it is sold in several sizes. Left under the old
+    // type, the next page's Product would have been added beside it.
+    it('carries its new type after an update that changes it', () => {
+      const el = upsertJsonLdScript(document, null, { '@type': 'Product' });
+
+      upsertJsonLdScript(document, el, { '@type': 'ProductGroup' });
+
+      expect(el.getAttribute('data-ld')).toBe('ProductGroup');
+      expect(blocks()).toHaveLength(1);
+    });
+
     it('keeps different types as separate blocks', () => {
       upsertJsonLdScript(document, null, { '@type': 'BreadcrumbList' });
       upsertJsonLdScript(document, null, { '@type': 'FAQPage' });

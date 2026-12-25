@@ -55,13 +55,13 @@
             <!-- On mobile the price and button move under the name: in three
                  columns side by side the name was squeezed to ~130 px at 375 px. -->
             <li class="grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 gap-y-[10px] border-b border-[var(--noc-divider)] px-[14px] py-[12px] last:border-b-0 sm:grid-cols-[64px_minmax(0,1fr)_auto] sm:items-center sm:gap-x-4 sm:px-[18px]">
-              <a [routerLink]="productPath(pick)" tabindex="-1" aria-hidden="true" class="row-span-2 flex h-[52px] w-[52px] items-center justify-center self-start overflow-hidden rounded-[10px] bg-white sm:row-span-1 sm:h-[64px] sm:w-[64px] sm:self-center">
+              <a [routerLink]="productPath(pick)" [fragment]="sizeFragment(pick)" tabindex="-1" aria-hidden="true" class="row-span-2 flex h-[52px] w-[52px] items-center justify-center self-start overflow-hidden rounded-[10px] bg-white sm:row-span-1 sm:h-[64px] sm:w-[64px] sm:self-center">
                 @if (pick.imageUrl) {
                   <img [src]="pick.imageUrl" alt="" width="64" height="64" loading="lazy" decoding="async" class="h-full w-full object-contain p-1" />
                 }
               </a>
               <div class="min-w-0">
-                <a [routerLink]="productPath(pick)" class="line-clamp-2 text-[14px] font-medium leading-snug hover:text-[var(--noc-accent)]">{{ displayName(pick.productName) }}</a>
+                <a [routerLink]="productPath(pick)" [fragment]="sizeFragment(pick)" class="line-clamp-2 text-[14px] font-medium leading-snug hover:text-[var(--noc-accent)]">{{ displayName(pick.productName) }}</a>
                 <div class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--noc-neutral-500)]">
                   <span>{{ pick.brandName }}</span>
                   @if (pick.size) {

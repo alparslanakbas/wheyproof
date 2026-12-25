@@ -12,7 +12,7 @@ import { showNotFound } from '../core/not-found-navigation';
 import { packageGrams } from '../core/package-size';
 import { PageMetaService, upsertJsonLdScript } from '../core/page-meta.service';
 import { PricePipe } from '../core/price.pipe';
-import { slugify } from '../core/slugify';
+import { productPath, sizeFragment } from '../core/product-link';
 import { SupplementDosage, findSupplementDosage } from '../core/supplement-dosages';
 import { SiteHeader } from '../site-header/site-header';
 
@@ -147,9 +147,8 @@ export class SupplementDosagePage implements OnInit {
     this.currentPage.set(page);
   }
 
-  protected productLink(deal: Deal): string[] {
-    return ['/product', String(deal.productId), slugify(deal.productName)];
-  }
+  protected readonly productPath = productPath;
+  protected readonly sizeFragment = sizeFragment;
 
   // Total grams in the package, from two sources:
   // (1) the size field ("300 g", "2.2 lb", "10.6 oz");

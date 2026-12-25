@@ -94,9 +94,11 @@ export function upsertJsonLdScript(document: Document, existingEl: HTMLScriptEle
   if (!el) {
     el = document.createElement('script');
     el.type = 'application/ld+json';
-    if (type) el.setAttribute('data-ld', type);
     document.head.appendChild(el);
   }
+  // Every time, not only when created: a product page's block changes type
+  // (Product, or ProductGroup for one sold in several sizes).
+  if (type) el.setAttribute('data-ld', type);
   // "<" is escaped: JSON.stringify leaves it as is and SSR writes <script>
   // content unescaped, so a scraped product name containing
   // "</script><script>..." closed the tag and ran the rest on the page, with

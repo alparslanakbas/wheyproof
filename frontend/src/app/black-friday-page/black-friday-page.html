@@ -93,7 +93,7 @@
                   }
                   <div class="min-w-0">
                     <div class="text-[11px] text-[var(--noc-neutral-500)]">{{ d.product.brandName }}</div>
-                    <a [href]="productPath(d.product)" class="line-clamp-2 text-sm font-semibold leading-snug hover:text-[var(--noc-accent)]">{{ displayName(d.product.productName) }}</a>
+                    <a [href]="productHref(d.product)" class="line-clamp-2 text-sm font-semibold leading-snug hover:text-[var(--noc-accent)]">{{ displayName(d.product.productName) }}</a>
                   </div>
                 </div>
                 <div class="mt-3 text-xl font-bold tracking-[-0.02em]">{{ formatPrice(d.product.currentPrice) }}</div>
@@ -105,7 +105,7 @@
                   }
                 </div>
                 <div class="mt-auto grid grid-cols-2 gap-2 pt-4">
-                  <a [href]="productPath(d.product)" class="pa-secondary-button h-10 px-3 text-sm">Price history</a>
+                  <a [href]="productHref(d.product)" class="pa-secondary-button h-10 px-3 text-sm">Price history</a>
                   <a [href]="goToStoreUrl(d)" (click)="storeClick(d.product.productId)" target="_blank" rel="nofollow sponsored noopener" class="pa-primary-button h-10 px-3 text-sm">Go to store<i class="ph ph-arrow-square-out ml-2 text-base" aria-hidden="true"></i></a>
                 </div>
               </article>

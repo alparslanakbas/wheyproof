@@ -10,14 +10,15 @@ namespace IndirimTakip.Infrastructure.Deals;
 /// </remarks>
 internal static class DuplicateProductMap
 {
+    private sealed record PageRow(int ProductId, int PageId, int BrandId, string PageName, DateTimeOffset? LatestScrapedAt);
+
     /// <summary>
-    /// Decides which product is the "main" page within groups of the SAME BRAND +
-    /// SAME NAME and returns a <c>secondary product id -> main product id</c> map.
-    /// Main products and products outside any group are NOT in the map.
+    /// Decides which page is the "main" one among PAGES (see ProductPageRefresher) of the SAME BRAND + SAME NAME and
+    /// returns a <c>secondary page id -> main page id</c> map. Main pages and pages outside any group are NOT in the map.
     ///
     /// WHY: stores publish the same product at several URLs (an old URL, a
     /// "copy-of-..." draft, a repeat with "-1" appended). Each URL becomes a
-    /// separate product row here with an identical page. Google treats them as
+    /// separate product page here with the same content. Google treats them as
     /// DUPLICATES and picks its own canonical: on the Turkish site Search Console's
     /// "Duplicate, Google chose different canonical than user" validation FAILED
     /// on 21 pages (measured: 67 groups, 140 products, 73 extra URLs).
@@ -27,56 +28,41 @@ internal static class DuplicateProductMap
     /// The only thing done is telling Google which page is the main one:
     /// secondary pages stay out of the sitemap and their canonical points to it.
     ///
-    /// MAIN PAGE CHOICE: the one with the richest price history (the record
-    /// tracked longest); on a tie the smallest id. The choice must give the SAME
-    /// result on every call, otherwise the canonical would flip between pages.
+    /// MAIN PAGE CHOICE: a page still being scraped before one that isn't, then the one with the richest price history
+    /// (the record tracked longest); on a tie the smallest id. The choice must give the SAME result on every call,
+    /// otherwise the canonical would flip between pages.
+    ///
+    /// The first condition is from 2026-12-25. Without it a store that moved a product to a new URL kept the old, frozen
+    /// record as the main page: the new page pointed to the old one while the old one redirected to the new, and
+    /// neither was in the sitemap (UK 70 current pages, 39 of them asking to be indexed; US 21).
     /// </summary>
     public static async Task<Dictionary<int, int>> BuildAsync(AppDbContext db, CancellationToken cancellationToken)
     {
-        // A few thousand products; loading the Id/BrandId/Name triples and
-        // grouping in memory is both simpler and safer than a grouped subquery EF
-        // would struggle to translate.
-        var all = await db.Products
-            .AsNoTracking()
-            .Select(p => new { p.Id, p.BrandId, p.Name })
-            .ToListAsync(cancellationToken);
-
-        var groups = all
-            .GroupBy(x => (x.BrandId, x.Name))
-            .Where(g => g.Count() > 1)
+        // A few thousand products; loading the rows and grouping in memory is both simpler and safer than a grouped
+        // subquery EF would struggle to translate.
+        var rows = await RowsAsync(db.Products, cancellationToken);
+        var groups = rows
+            .GroupBy(r => (r.BrandId, r.PageName))
+            .Where(g => g.Select(r => r.PageId).Distinct().Skip(1).Any())
             .ToList();
-
         if (groups.Count == 0)
             return [];
 
-        var ids = groups.SelectMany(g => g.Select(x => x.Id)).ToList();
-
-        var historyCounts = await db.PriceHistories
-            .AsNoTracking()
-            .Where(h => ids.Contains(h.ProductId))
-            .GroupBy(h => h.ProductId)
-            .Select(g => new { ProductId = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.ProductId, x => x.Count, cancellationToken);
-
+        var history = await HistoryCountsAsync(db, groups.SelectMany(g => g), cancellationToken);
         var map = new Dictionary<int, int>();
         foreach (var group in groups)
         {
-            var main = group
-                .OrderByDescending(x => historyCounts.GetValueOrDefault(x.Id))
-                .ThenBy(x => x.Id)
-                .First();
-
-            foreach (var member in group.Where(x => x.Id != main.Id))
-                map[member.Id] = main.Id;
+            var main = MainPage(group, history);
+            foreach (var pageId in group.Select(r => r.PageId).Distinct().Where(id => id != main))
+                map[pageId] = main;
         }
 
         return map;
     }
 
     /// <summary>
-    /// What <see cref="BuildAsync"/> would answer for one product: the main record's id when the
-    /// product is a secondary record of a same brand + name group, otherwise null. Same rule (most
-    /// price history, then the lowest id), but only this product's group is read.
+    /// What <see cref="BuildAsync"/> would answer for one page: the main page's id when this one is secondary,
+    /// otherwise null. Same rule, but only this page's group is read.
     /// </summary>
     /// <remarks>
     /// The product endpoint (<c>GetProductByIdAsync</c>) used to build the whole map on every
@@ -84,29 +70,43 @@ internal static class DuplicateProductMap
     /// (2026-10-06). Google requests each product page uncached, so every crawl paid for it.
     /// </remarks>
     public static async Task<int?> MainIdAsync(
-        AppDbContext db, int productId, int brandId, string name, CancellationToken cancellationToken)
+        AppDbContext db, int pageId, int brandId, string pageName, CancellationToken cancellationToken)
     {
-        var group = await db.Products
-            .AsNoTracking()
-            .Where(p => p.BrandId == brandId && p.Name == name)
-            .Select(p => p.Id)
-            .ToListAsync(cancellationToken);
-
-        if (group.Count < 2)
+        var group = await RowsAsync(
+            db.Products.Where(p => p.BrandId == brandId && (p.PageName ?? p.Name) == pageName), cancellationToken);
+        if (!group.Any(r => r.PageId != pageId))
             return null;
 
-        var historyCounts = await db.PriceHistories
+        var main = MainPage(group, await HistoryCountsAsync(db, group, cancellationToken));
+        return main == pageId ? null : main;
+    }
+
+    private static int MainPage(IEnumerable<PageRow> group, Dictionary<int, int> history)
+    {
+        var staleSince = DateTimeOffset.UtcNow.Subtract(DealsQueryService.StaleThreshold);
+        return group
+            .GroupBy(r => r.PageId)
+            .OrderByDescending(page => page.Any(r => r.LatestScrapedAt >= staleSince))
+            .ThenByDescending(page => page.Sum(r => history.GetValueOrDefault(r.ProductId)))
+            .ThenBy(page => page.Key)
+            .First().Key;
+    }
+
+    private static Task<List<PageRow>> RowsAsync(IQueryable<Core.Entities.Product> products, CancellationToken cancellationToken) =>
+        products
             .AsNoTracking()
-            .Where(h => group.Contains(h.ProductId))
+            .Select(p => new PageRow(p.Id, p.PageProductId ?? p.Id, p.BrandId, p.PageName ?? p.Name, p.LatestScrapedAt))
+            .ToListAsync(cancellationToken);
+
+    private static async Task<Dictionary<int, int>> HistoryCountsAsync(
+        AppDbContext db, IEnumerable<PageRow> rows, CancellationToken cancellationToken)
+    {
+        var ids = rows.Select(r => r.ProductId).ToList();
+        return await db.PriceHistories
+            .AsNoTracking()
+            .Where(h => ids.Contains(h.ProductId))
             .GroupBy(h => h.ProductId)
             .Select(g => new { ProductId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.ProductId, x => x.Count, cancellationToken);
-
-        var main = group
-            .OrderByDescending(id => historyCounts.GetValueOrDefault(id))
-            .ThenBy(id => id)
-            .First();
-
-        return main == productId ? null : main;
     }
 }

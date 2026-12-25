@@ -20,10 +20,13 @@ public sealed record CampaignProduct(
     string? ImageUrl,
     decimal CurrentPrice,
     decimal? StoreDiscountPercent,
-    string? StoreUrl)
+    string? StoreUrl,
+    int? PageProductId,
+    string? PageName)
 {
     public static CampaignProduct From(DealDto d) =>
-        new(d.ProductId, d.ProductName, d.BrandName, d.ImageUrl, d.CurrentPrice, d.StoreDiscountPercent, d.StoreUrl);
+        new(d.ProductId, d.ProductName, d.BrandName, d.ImageUrl, d.CurrentPrice, d.StoreDiscountPercent, d.StoreUrl,
+            d.PageProductId, d.PageName);
 }
 
 /// <summary>Products the store shows with a crossed-out "was" price, classified by the season-page rule.</summary>

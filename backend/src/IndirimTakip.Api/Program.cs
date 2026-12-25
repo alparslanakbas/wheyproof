@@ -221,6 +221,10 @@ using (var scope = app.Services.CreateScope())
     var seededArticles = IndirimTakip.Infrastructure.Articles.ArticleSeeder.SeedMissing(db);
     if (seededArticles > 0)
         app.Logger.LogInformation("Added {Count} guide articles from the repository.", seededArticles);
+
+    // The scrape cycle keeps the product pages up to date; this run is for the
+    // first start after the grouping itself changed. Nothing to do otherwise.
+    await scope.ServiceProvider.GetRequiredService<IndirimTakip.Infrastructure.Deals.ProductPageRefresher>().RefreshAsync();
 }
 
 // Configure the HTTP request pipeline.

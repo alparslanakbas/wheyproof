@@ -204,4 +204,16 @@ public class Product
     /// stale the query can take the safe side and fall back to the live calculation.
     /// </summary>
     public DateTimeOffset? PriceSummaryUpdatedAt { get; set; }
+
+    // ---- Product page (precomputed) -----------------------------------------
+    //
+    // One product, one page: the sizes a store sells on one page are rows of
+    // their own (each has its own price) but share a page here. Both fields are
+    // DERIVED (ProductPageRefresher) and null for a product sold in one size.
+
+    /// <summary>The id in the address of the page this size belongs to; null when it has no other size.</summary>
+    public int? PageProductId { get; set; }
+
+    /// <summary>The page's name, without the size; null when the product has no other size.</summary>
+    public string? PageName { get; set; }
 }

@@ -15,7 +15,7 @@ import { Router } from '@angular/router';
 
 import { Deal } from '../core/deal.model';
 import { displayName } from '../core/display-name';
-import { productHref, productPath, shouldHandleInApp } from '../core/product-link';
+import { productHref, productPath, shouldHandleInApp, sizeFragment } from '../core/product-link';
 
 import { PricePipe } from '../core/price.pipe';
 type PreferenceGroup = 'all' | 'performance' | 'nutrition' | 'weight';
@@ -49,7 +49,7 @@ export class PreferredProducts {
     if (!shouldHandleInApp(event)) return;
     event.preventDefault();
     this.router.navigateByUrl(
-      this.router.createUrlTree([productPath(product)], { queryParamsHandling: 'preserve' }),
+      this.router.createUrlTree([productPath(product)], { queryParamsHandling: 'preserve', fragment: sizeFragment(product) }),
     );
   }
   protected readonly tabs = PREFERENCE_TABS;

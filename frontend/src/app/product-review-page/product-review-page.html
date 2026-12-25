@@ -15,14 +15,18 @@
         @if (d.category) {
           <a [routerLink]="['/category', d.category]" class="hover:text-[var(--noc-accent)]">{{ categoryLabel(d.category) }}</a> /
         }
-        {{ displayName(d.productName) }} Review
+        {{ title() }} Review
       </nav>
 
-      <h1 class="text-[28px] font-medium leading-tight tracking-[-0.03em] sm:text-[34px]">{{ displayName(d.productName) }} Review</h1>
+      <h1 class="text-[28px] font-medium leading-tight tracking-[-0.03em] sm:text-[34px]">{{ title() }} Review</h1>
       <p class="mt-2 max-w-2xl text-[15px] text-[var(--noc-neutral-300)]">
         We review this {{ d.brandName }} product using our own data (price history, nutrition facts, category
         comparison). We don't claim hands-on experience; we only present the objective data we have, openly.
       </p>
+
+      @if (sizes().length > 1) {
+        <app-product-sizes class="mt-[22px] block" [sizes]="sizes()" [selectedId]="d.productId" (picked)="pickSize($event)" />
+      }
 
       <!-- Summary box -->
       <div class="mt-[22px] flex flex-wrap items-start gap-4 rounded-[14px] bg-[var(--noc-card)] p-4 shadow-[var(--noc-shadow-sm)]">
@@ -31,6 +35,9 @@
         }
         <div class="min-w-0 flex-1">
           <div class="text-[10px] uppercase tracking-[0.08em] text-[var(--noc-accent)]">{{ d.brandName }}</div>
+          @if (shownLabel(); as label) {
+            <div class="mt-1 text-sm font-medium">{{ label }}</div>
+          }
           <div class="mt-2 flex flex-wrap items-baseline gap-2">
             <span class="text-2xl font-medium">{{ d.currentPrice | price }}</span>
             @if (d.discountPercent > 0) {
@@ -71,7 +78,7 @@
       @if (categoryPricePosition(); as pos) {
         <div class="mt-6 rounded-[8px] border-l-4 border-[var(--noc-accent)] bg-[var(--noc-surface)] px-5 py-4 text-sm leading-relaxed text-[var(--noc-neutral-300)]">
           This is one of {{ categoryStats()?.productCount | number }} {{ categoryLabel(d.category).toLowerCase() }} products we
-          track. The category's average price is {{ categoryStats()?.averagePrice | price }}; this product is
+          track. The category's average price is {{ categoryStats()?.averagePrice | price }}; this {{ shownWord() }} is
           <span class="font-medium text-[var(--noc-text)]">{{ pos.isCheaper ? -pos.diffPercent : pos.diffPercent }}% {{ pos.isCheaper ? 'cheaper' : 'more expensive' }}</span>
           than average.
         </div>
@@ -80,7 +87,9 @@
       <!-- Price history -->
       <h2 class="mt-[45px] text-[20px] font-medium">Price history, last {{ historyDays }} days</h2>
       <div class="mt-3 rounded-[14px] bg-[var(--noc-card)] p-4 shadow-[var(--noc-shadow-sm)]">
-        @if (points().length > 1) {
+        @if (loadingHistory()) {
+          <div class="pa-skeleton h-[160px] rounded-[8px]" aria-hidden="true"></div>
+        } @else if (points().length > 1) {
           <div class="relative">
             <svg
               [attr.viewBox]="'0 0 ' + chart.width + ' ' + chart.height"
@@ -117,7 +126,7 @@
           </div>
         } @else {
           <div class="py-8 text-center text-xs text-[var(--noc-neutral-500)]">
-            Not enough price history has built up for this product yet.
+            Not enough price history has built up for this {{ shownWord() }} yet.
           </div>
         }
       </div>
@@ -192,7 +201,7 @@
               @for (item of bestValueInCategory(); track item.productId; let isLast = $last) {
                 <tr [class.border-b]="!isLast" class="border-[var(--noc-divider)]">
                   <td class="px-4 py-3">
-                    <a [routerLink]="productLink(item)" class="font-medium hover:text-[var(--noc-accent)]">{{ displayName(item.productName) }}</a>
+                    <a [routerLink]="productPath(item)" [fragment]="sizeFragment(item)" class="font-medium hover:text-[var(--noc-accent)]">{{ displayName(item.productName) }}</a>
                     <div class="text-xs text-[var(--noc-neutral-500)]">{{ item.brandName }}</div>
                   </td>
                   <td class="px-4 py-3">{{ item.currentPrice | price }}</td>
@@ -234,7 +243,7 @@
               @for (item of priceFallbackProducts(); track item.productId; let isLast = $last) {
                 <tr [class.border-b]="!isLast" class="border-[var(--noc-divider)]">
                   <td class="px-4 py-3">
-                    <a [routerLink]="productLink(item)" class="font-medium hover:text-[var(--noc-accent)]">{{ displayName(item.productName) }}</a>
+                    <a [routerLink]="productPath(item)" [fragment]="sizeFragment(item)" class="font-medium hover:text-[var(--noc-accent)]">{{ displayName(item.productName) }}</a>
                   </td>
                   <td class="px-4 py-3 text-[var(--noc-neutral-500)]">{{ item.brandName }}</td>
                   <td class="px-4 py-3">{{ item.currentPrice | price }}</td>
@@ -270,7 +279,7 @@
                 <img [src]="item.imageUrl" [alt]="displayName(item.productName)" class="h-14 w-14 shrink-0 object-contain" loading="lazy" />
               }
               <div class="min-w-0 flex-1">
-                <a [routerLink]="productLink(item)" class="line-clamp-2 text-sm font-medium hover:text-[var(--noc-accent)]">{{ displayName(item.productName) }}</a>
+                <a [routerLink]="productPath(item)" [fragment]="sizeFragment(item)" class="line-clamp-2 text-sm font-medium hover:text-[var(--noc-accent)]">{{ displayName(item.productName) }}</a>
                 <div class="mt-0.5 text-xs text-[var(--noc-neutral-500)]">{{ item.currentPrice | price }} — {{ comparisonNote(item) }}</div>
               </div>
             </div>
@@ -291,7 +300,7 @@
       </div>
 
       <div class="mt-6 text-center">
-        <a [routerLink]="productLink(d)" class="text-sm font-medium text-[var(--noc-accent)]">Product details and price alert →</a>
+        <a [routerLink]="productPath(d)" [fragment]="sizeFragment(d)" class="text-sm font-medium text-[var(--noc-accent)]">Product details and price alert →</a>
       </div>
     }
   </main>

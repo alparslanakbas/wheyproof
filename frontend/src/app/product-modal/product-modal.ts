@@ -1,5 +1,5 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { Component, PLATFORM_ID, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, PLATFORM_ID, computed, effect, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
@@ -9,18 +9,22 @@ import { buildProductFacts } from '../core/product-facts';
 import { buildProductNarrative } from '../core/product-narrative';
 import { canonicalOrigin } from '../core/canonical-link';
 import { Deal } from '../core/deal.model';
+import { DealsService } from '../core/deals.service';
 import { displayName } from '../core/display-name';
 import { FavoritesService } from '../core/favorites.service';
 import { friendlyErrorMessage } from '../core/friendly-error-message';
+import { LatestRequest } from '../core/latest-request';
 import { MARKET } from '../core/market';
 import { PricePipe } from '../core/price.pipe';
 import { PricePoint } from '../core/price-history.model';
 import { PriceHistoryService } from '../core/price-history.service';
 import { ProductFeedbackService } from '../core/product-feedback.service';
+import { productPageId, productPageName, productPath, reviewPath, sizeFragment } from '../core/product-link';
+import { sizeLabel, sizeWord } from '../core/product-sizes';
 import { formatRelativeTime } from '../core/relative-time';
-import { slugify } from '../core/slugify';
 import { buildAreaPath, buildLinePath, toCoordinates } from '../core/spark-chart';
 import { WatchService } from '../core/watch.service';
+import { ProductSizes } from '../product-sizes/product-sizes';
 import { ShareButton } from '../share-button/share-button';
 
 interface TimeRangeOption {
@@ -50,7 +54,7 @@ const axisDateFormatter = new Intl.DateTimeFormat(MARKET.locale, { month: 'short
 
 @Component({
   selector: 'app-product-modal',
-  imports: [PricePipe, ShareButton, RouterLink, FormsModule],
+  imports: [PricePipe, ShareButton, RouterLink, FormsModule, ProductSizes],
   templateUrl: './product-modal.html',
 })
 export class ProductModal {
@@ -59,6 +63,7 @@ export class ProductModal {
   protected readonly brandSlug = brandSlug;
 
   protected readonly displayName = displayName;
+  private readonly dealsService = inject(DealsService);
   private readonly priceHistoryService = inject(PriceHistoryService);
   private readonly watchService = inject(WatchService);
   private readonly productFeedbackService = inject(ProductFeedbackService);
@@ -67,17 +72,44 @@ export class ProductModal {
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   readonly deal = input.required<Deal>();
+  /** The size to open with, when it isn't the row in `deal` (the product page, see deals-list.ts). */
+  readonly sizeId = input<number | null>(null);
   readonly closed = output<void>();
+  readonly sizePicked = output<Deal>();
 
-  protected readonly shareUrl = computed(
-    () => `${canonicalOrigin(this.document)}/product/${this.deal().productId}/${slugify(this.deal().productName)}`,
-  );
+  // A product sold in several sizes. A list's card carries only its own size,
+  // so the others are fetched once the window opens; the product page's answer
+  // brings them along.
+  private readonly fetchedPage = signal<Deal | null>(null);
+  protected readonly sizes = computed(() => {
+    const deal = this.deal();
+    const fetched = this.fetchedPage();
+    return deal.sizes ?? (fetched && productPageId(fetched) === productPageId(deal) ? fetched.sizes : null) ?? [];
+  });
+  protected readonly loadingSizes = signal(false);
 
-  protected readonly reviewLink = computed(() => ['/review', this.deal().productId, slugify(this.deal().productName)]);
+  // Falls back to the size asked for whenever another product or size is.
+  private readonly pickedId = linkedSignal(() => this.sizeId() ?? this.deal().productId);
+  /** The size on screen. Every price, chart and button below is about this one. */
+  protected readonly shown = computed(() => this.sizes().find((s) => s.productId === this.pickedId()) ?? this.deal());
+  private readonly shownId = computed(() => this.shown().productId);
+
+  protected readonly title = computed(() => displayName(productPageName(this.deal())));
+  /** "120 capsules"; null for a product sold in one size, whose name says it. */
+  protected readonly shownLabel = computed(() => (this.shown().pageName ? displayName(sizeLabel(this.shown())) : null));
+  /** What the visitor is looking at, for sentences: "this size", "this option", "this product". */
+  protected readonly shownWord = computed(() => (this.sizes().length > 1 ? sizeWord(this.sizes()) : 'product'));
+
+  protected readonly sizeFragment = sizeFragment;
+  protected readonly shareUrl = computed(() => {
+    const fragment = sizeFragment(this.shown());
+    return `${canonicalOrigin(this.document)}${productPath(this.shown())}${fragment ? `#${fragment}` : ''}`;
+  });
+  protected readonly reviewLink = computed(() => reviewPath(this.shown()));
 
   protected readonly timeRanges = TIME_RANGES;
   protected readonly selectedRange = signal<TimeRangeOption>(TIME_RANGES[2]);
-  protected readonly lastCheckedText = computed(() => formatRelativeTime(this.deal().scrapedAt));
+  protected readonly lastCheckedText = computed(() => formatRelativeTime(this.shown().scrapedAt));
 
   // "loading": a request is in flight. "hasData": data arrived at least once.
   // Switching ranges dims the old chart instead of hiding it, so the whole
@@ -90,6 +122,9 @@ export class ProductModal {
   protected readonly maxPrice = signal(0);
   protected readonly currentPrice = signal(0);
   protected readonly hoverIndex = signal<number | null>(null);
+  // Picking sizes quickly must not leave an earlier size's chart on screen.
+  private readonly historyRequest = new LatestRequest();
+  private readonly sizesRequest = new LatestRequest();
 
   // "Notify me": a one-time email if this product's price drops on a later check.
   protected readonly watchFormOpen = signal(false);
@@ -170,27 +205,32 @@ export class ProductModal {
   // The store's own description is NOT shown here; a list built entirely from
   // our own measurements is. See the note in core/product-facts.ts.
   protected readonly productFacts = computed(() =>
-    buildProductFacts(this.deal(), this.discountEventCount()),
+    buildProductFacts(this.shown(), this.discountEventCount()),
   );
 
   // A narrative from our own measurements. The fact list is for scanning;
   // this gives the page its distinctive text (see core/product-narrative.ts).
   protected readonly narrative = computed(() =>
-    buildProductNarrative(this.deal(), this.discountEventCount()),
+    buildProductNarrative(this.shown(), this.discountEventCount()),
   );
 
   constructor() {
     effect(() => {
-      // Refetch when deal() or selectedRange() changes.
+      // Refetch when another size or range is picked. shownId, not shown():
+      // the same size arriving again with the full list isn't a change.
+      this.load(this.shownId(), this.selectedRange().days);
+    });
+
+    effect(() => {
       const deal = this.deal();
-      const range = this.selectedRange();
-      this.load(deal.productId, range.days);
+      if (deal.pageName && !deal.sizes) this.loadSizes(deal.productId);
     });
 
     // The modal instance is reused across products (route reuse), so the
-    // vote state must be read again for each product.
+    // vote state must be read again for each product. One vote per product
+    // page, whichever size is on screen.
     effect(() => {
-      const productId = this.deal().productId;
+      const productId = productPageId(this.deal());
       if (!this.isBrowser) {
         this.votedHelpful.set(null);
         return;
@@ -199,15 +239,24 @@ export class ProductModal {
       this.votedHelpful.set(stored === 'yes' ? true : stored === 'no' ? false : null);
     });
 
-    // "favorited" also resets per deal(); otherwise "On your watchlist" from
-    // the previous product would leak into the next one.
+    // The watchlist and the price alert are per size, so their state resets
+    // with it; otherwise "On your watchlist" would carry over to a size that
+    // isn't on it.
     effect(() => {
-      this.deal();
+      this.shownId();
       this.favorited.set(false);
       this.favoriteFormOpen.set(false);
       this.favoriteErrorMessage.set(null);
       this.favoriteStatusMessage.set(null);
+      this.watchFormOpen.set(false);
+      this.watchStatusMessage.set(null);
+      this.hoverIndex.set(null);
     });
+  }
+
+  protected pickSize(size: Deal): void {
+    this.pickedId.set(size.productId);
+    this.sizePicked.emit(size);
   }
 
   // The first and last x-axis labels centered on the very edge overflowed by
@@ -229,7 +278,7 @@ export class ProductModal {
     if (!email) return;
 
     this.watchSubmitting.set(true);
-    this.watchService.watch(this.deal().productId, email).subscribe({
+    this.watchService.watch(this.shownId(), email).subscribe({
       next: (result) => {
         this.watchStatusMessage.set(result.message);
         this.watchEmail.set('');
@@ -245,7 +294,7 @@ export class ProductModal {
   protected vote(helpful: boolean): void {
     if (this.votedHelpful() !== null) return;
 
-    const productId = this.deal().productId;
+    const productId = productPageId(this.deal());
     this.votedHelpful.set(helpful);
     if (this.isBrowser) {
       localStorage.setItem(`product-vote-${productId}`, helpful ? 'yes' : 'no');
@@ -274,7 +323,7 @@ export class ProductModal {
 
     this.favoriteSubmitting.set(true);
     this.favoriteErrorMessage.set(null);
-    this.favoritesService.add(this.deal().productId, email).subscribe({
+    this.favoritesService.add(this.shownId(), email).subscribe({
       next: (result) => {
         this.favoritesService.saveToken(result.token);
         this.favorited.set(true);
@@ -305,14 +354,13 @@ export class ProductModal {
   }
 
   protected goToStoreUrl(): string {
-    const d = this.deal();
+    const d = this.shown();
     return this.priceHistoryService.goToStoreUrl(d.productId, d.storeUrl);
   }
 
   /** Counts the store click (see PriceHistoryService). */
   protected trackStoreClick(): void {
-    const d = this.deal();
-    if (d) this.priceHistoryService.trackStoreClick(d.productId);
+    this.priceHistoryService.trackStoreClick(this.shownId());
   }
 
   protected onChartMouseMove(event: MouseEvent): void {
@@ -341,11 +389,23 @@ export class ProductModal {
     if (idx !== null) this.hoverIndex.set(idx);
   }
 
+  private loadSizes(productId: number): void {
+    this.loadingSizes.set(true);
+    this.sizesRequest.run(this.dealsService.getProductById(productId), {
+      next: (page) => {
+        this.fetchedPage.set(page);
+        this.loadingSizes.set(false);
+      },
+      // The window works without the other sizes; it just doesn't offer them.
+      error: () => this.loadingSizes.set(false),
+    });
+  }
+
   private load(productId: number, days: number): void {
     this.loading.set(true);
     this.error.set(null);
 
-    this.priceHistoryService.get(productId, days).subscribe({
+    this.historyRequest.run(this.priceHistoryService.get(productId, days), {
       next: (history) => {
         this.points.set(dedupeSameDaySamePrice(history.points));
         this.minPrice.set(history.minPrice);

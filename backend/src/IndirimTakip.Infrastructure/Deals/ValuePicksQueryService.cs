@@ -53,6 +53,8 @@ public sealed class ValuePicksQueryService(
                 LowestPrice = p.LowestPrice30!.Value,
                 p.TrackedSince,
                 p.LowestTrackedPrice,
+                p.PageProductId,
+                p.PageName,
             })
             .AsNoTracking()
             .ToListAsync(cancellationToken);
@@ -84,7 +86,9 @@ public sealed class ValuePicksQueryService(
                     TrackedLow.Since(r.Price <= r.LowestPrice && r.LowestPrice < r.ReferencePrice, r.Price,
                         r.TrackedSince, r.LowestTrackedPrice, DateTimeOffset.UtcNow),
                     r.InStock,
-                    AffiliateLinkBuilder.Apply(r.Url, affiliateOptions.Value));
+                    AffiliateLinkBuilder.Apply(r.Url, affiliateOptions.Value),
+                    r.PageProductId ?? r.Id,
+                    r.PageName);
             })
             .ToList();
 

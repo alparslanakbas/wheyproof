@@ -7,7 +7,7 @@ import { TRACKED_LOW } from '../core/tracked-low';
 import { LatestRequest } from '../core/latest-request';
 import { PricePipe } from '../core/price.pipe';
 import { PriceHistoryService } from '../core/price-history.service';
-import { productPath } from '../core/product-link';
+import { productPath, sizeFragment } from '../core/product-link';
 import { GoalPickSection } from '../core/supplement-goals';
 import { PRICE_UNIT, unitPrice } from '../core/unit-price';
 import { ValuePick } from '../core/value-pick.model';
@@ -46,6 +46,7 @@ export class ValuePickList implements OnInit {
   protected readonly displayName = displayName;
   protected readonly trackedLow = TRACKED_LOW;
   protected readonly productPath = productPath;
+  protected readonly sizeFragment = sizeFragment;
   protected readonly proteinTypes = PROTEIN_TYPES;
   protected readonly unitLabel = PRICE_UNIT.label;
   protected readonly unitPrice = unitPrice;

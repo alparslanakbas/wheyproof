@@ -11,8 +11,8 @@
   >
     <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[var(--noc-divider)] bg-[color-mix(in_srgb,var(--noc-card)_94%,transparent)] p-5 backdrop-blur">
       <div class="flex items-center gap-3">
-        @if (deal().imageUrl) {
-          <img [src]="deal().imageUrl" [alt]="displayName(deal().productName)" class="h-16 w-16 rounded-[10px] bg-[var(--noc-neutral-100)] object-contain p-1.5" />
+        @if (shown().imageUrl) {
+          <img [src]="shown().imageUrl" [alt]="displayName(shown().productName)" class="h-16 w-16 rounded-[10px] bg-[var(--noc-neutral-100)] object-contain p-1.5" />
         }
         <div>
           <a
@@ -21,12 +21,12 @@
           >
             {{ deal().brandName }}
           </a>
-          <h2 id="product-modal-title" class="text-[17px] font-bold leading-tight tracking-[-0.015em]">{{ displayName(deal().productName) }}</h2>
+          <h2 id="product-modal-title" class="text-[17px] font-bold leading-tight tracking-[-0.015em]">{{ title() }}</h2>
           <p class="mt-0.5 text-[11px] text-[var(--noc-neutral-500)]">Price checked {{ lastCheckedText() }}</p>
         </div>
       </div>
       <div class="flex shrink-0 items-center gap-1">
-        <app-share-button [title]="displayName(deal().productName)" [shareUrl]="shareUrl()" />
+        <app-share-button [title]="displayName(shown().productName)" [shareUrl]="shareUrl()" />
         <button
           type="button"
           title="Close"
@@ -39,9 +39,22 @@
     </div>
 
     <div class="p-5">
+      @if (sizes().length > 1) {
+        <app-product-sizes class="mb-5 block" [sizes]="sizes()" [selectedId]="shown().productId" (picked)="pickSize($event)" />
+      } @else if (loadingSizes()) {
+        <!-- Keeps the room the sizes will take, so the chart doesn't jump. -->
+        <div class="mb-5" aria-hidden="true">
+          <div class="pa-skeleton mb-2 h-[18px] w-[140px] rounded-[6px]"></div>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <div class="pa-skeleton h-[52px] rounded-[8px]"></div>
+            <div class="pa-skeleton h-[52px] rounded-[8px]"></div>
+          </div>
+        </div>
+      }
+
       <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
         <div><span class="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--noc-accent)]">Real price history</span><h3 class="mt-1 text-xl font-bold tracking-[-0.025em]">Price analysis</h3></div>
-        <div class="text-right"><div class="text-[26px] font-bold tracking-[-0.035em]">{{ deal().currentPrice | price }}</div><div class="text-[11px] text-[var(--noc-neutral-500)]">Current price</div></div>
+        <div class="text-right"><div class="text-[26px] font-bold tracking-[-0.035em]">{{ shown().currentPrice | price }}</div><div class="text-[11px] text-[var(--noc-neutral-500)]">Current price{{ shownLabel() ? ', ' + shownLabel() : '' }}</div></div>
       </div>
 
       <div class="mb-4 inline-flex overflow-hidden rounded-[8px] border border-[var(--noc-divider)]">
@@ -110,7 +123,7 @@
           </div>
           <div class="relative mt-1 h-4 text-[10px] text-[var(--noc-neutral-500)]">
             @for (tick of xAxisLabels(); track tick.label + tick.x) {
-              <span class="absolute" [class]="xAxisLabelAlignClass(tick.x)" [style.left.%]="(tick.x / 600) * 100">{{ tick.label }}</span>
+              <span class="absolute whitespace-nowrap" [class]="xAxisLabelAlignClass(tick.x)" [style.left.%]="(tick.x / 600) * 100">{{ tick.label }}</span>
             }
           </div>
         </div>
@@ -138,7 +151,7 @@
 
         @if (discountEventCount(); as count) {
           <p class="mt-2 rounded-[8px] bg-[color-mix(in_srgb,var(--noc-text)_5%,transparent)] px-3 py-2 text-center text-xs text-[var(--noc-neutral-500)]">
-            This product's price dropped {{ count === 1 ? 'once' : count + ' times' }} in {{ selectedRange().periodName }}.
+            This {{ shownWord() }}'s price dropped {{ count === 1 ? 'once' : count + ' times' }} in {{ selectedRange().periodName }}.
           </p>
         }
       }
@@ -179,6 +192,7 @@
 
       <a
         [routerLink]="reviewLink()"
+        [fragment]="sizeFragment(shown())"
         class="mt-2 block w-full text-center text-xs font-medium text-[var(--noc-neutral-500)] hover:text-[var(--noc-accent)]"
       >
         Read the full review of this product →
@@ -231,7 +245,7 @@
           class="mt-2 flex w-full items-center justify-center gap-1.5 rounded-[8px] border border-[var(--noc-divider)] px-4 py-2.5 text-xs font-medium text-[var(--noc-neutral-500)] transition-colors hover:text-[var(--noc-text)]"
         >
           <i class="ph ph-bell-ringing text-base" aria-hidden="true"></i>
-          Notify me when the price drops
+          Notify me when the price {{ sizes().length > 1 ? 'of this ' + shownWord() + ' ' : '' }}drops
         </button>
       }
 

@@ -1,13 +1,12 @@
 import { DOCUMENT, DecimalPipe, Location, isPlatformServer } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, HostListener, OnInit, PLATFORM_ID, RESPONSE_INIT, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnInit, PLATFORM_ID, RESPONSE_INIT, afterNextRender, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
 
 import { LatestRequest } from '../core/latest-request';
 import { filterSelectValue, readFilterSelection } from '../core/filter-select';
-import { buildProductJsonLdDescription, offerAvailability } from '../core/product-facts';
 import { ArticleSummary } from '../core/article.model';
 import { ArticlesService } from '../core/articles.service';
 import { canonicalOrigin } from '../core/canonical-link';
@@ -33,9 +32,9 @@ import { PricePipe } from '../core/price.pipe';
 import { PwaInstallService } from '../core/pwa-install.service';
 import { formatRelativeTime } from '../core/relative-time';
 import { SITE_NAME } from '../core/site-identity';
-import { slugify } from '../core/slugify';
-import { productHref, shouldHandleInApp } from '../core/product-link';
-import { buildPageTitle, buildProductDescription, formatPriceText } from '../core/meta-description';
+import { followProductMove, productHref, productMove, productPageId, productPageName, productPath, shouldHandleInApp, sizeFragment } from '../core/product-link';
+import { productPageJsonLd, productPageMeta, productPageTrail } from '../core/product-page-meta';
+import { nameSizeInAddress, sizeIdFromFragment, sizeToShow } from '../core/product-sizes';
 import { buildAreaPath, buildLinePath, toCoordinates } from '../core/spark-chart';
 import { SubscribeService } from '../core/subscribe.service';
 import { ThemePreference, ThemeService } from '../core/theme.service';
@@ -114,6 +113,7 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
 export class DealsList implements OnInit {
   // Turns ALL CAPS product names into readable Title Case in the template.
   protected readonly displayName = displayName;
+  protected readonly productPageName = productPageName;
   protected readonly trackedLow = TRACKED_LOW;
   private readonly dealsService = inject(DealsService);
   private readonly couponsService = inject(CouponsService);
@@ -167,6 +167,15 @@ export class DealsList implements OnInit {
   // Store sales are always populated and honestly labeled as unverified.
   protected readonly viewMode = signal<ViewMode>('store');
   protected readonly selectedDeal = signal<Deal | null>(null);
+  // The size named after the "#" of a product address (see sizeFragment).
+  private readonly sizeFromAddress = signal<number | null>(null);
+  /** The size the product window opens with. */
+  protected readonly openSizeId = computed(() => {
+    const deal = this.selectedDeal();
+    const named = this.sizeFromAddress();
+    // A card's row comes without the other sizes; the window fetches them.
+    return deal?.sizes ? sizeToShow(deal, named).productId : named;
+  });
   // Only a REAL 404 from the backend shows the not-found page. A temporary
   // problem (network error, backend 5xx) sets this instead: the page does not
   // redirect and SSR returns 503 ("try again"), never a "gone for good"
@@ -316,85 +325,34 @@ export class DealsList implements OnInit {
       this.faqStructuredDataEl?.remove();
       this.faqStructuredDataEl = null;
 
-      const displayedName = displayName(deal.productName);
-      const priceText = formatPriceText(deal.currentPrice);
-      // NO price in the title on purpose: prices change several times a day,
-      // and rewriting the title each time makes Google keep re-fetching the
-      // snippet. The price stays in the description, the JSON-LD Offer and the
-      // share card title (ogTitle). A long name gets the short suffix "Price",
-      // so the size/flavor tail isn't the part that is cut (see buildPageTitle).
-      const title = buildPageTitle(displayedName, 'Price & Price History', deal.brandName, 'Price');
-      const ogTitle = `${displayedName} Price: ${priceText} | ${deal.brandName} — ${SITE_NAME}`;
-      const description = buildProductDescription({
-        displayName: displayedName,
-        brandName: deal.brandName,
-        priceText,
-        discountPercent: deal.discountPercent,
-        description: deal.description,
-      });
-
-      // A duplicate record points its canonical at the MAIN page. The slug is
-      // the same (they share the product name), only the id differs.
-      const canonicalId = deal.canonicalProductId ?? deal.productId;
-      const canonicalProductPath = `/product/${canonicalId}/${slugify(deal.productName)}`;
-
-      this.pageMeta.set({
-        title,
-        ogTitle,
-        description,
-        canonicalPath: canonicalProductPath,
-        // og:type 'product' needs catalog fields we do not fill; the product
-        // signal is the JSON-LD Product/Offer below.
-        ogType: 'website',
-        ogImage: deal.imageUrl ?? undefined,
-        // Out of the index, the page still working: a product the store stopped
-        // returning (no list links to it any more), and one whose price hasn't
-        // moved yet (4 Dec 2026: a flat line beside the store's own page; it
-        // joins the index on its own once the price changes).
-        noIndex: deal.isStale === true || deal.priceMoved === false,
-      });
-
-      // schema.org Product/Offer. "availability" only when the store reported
-      // stock (inStock is three-state): claiming "InStock" without data is
-      // worse than leaving the field out, but a known value is what Search
-      // Console asked for (2026-09-15, non-critical).
-      const jsonLd = {
-        '@context': 'https://schema.org',
-        '@type': 'Product',
-        name: displayedName,
-        sku: String(deal.productId),
-        ...(deal.imageUrl ? { image: deal.imageUrl } : {}),
-        brand: { '@type': 'Brand', name: deal.brandName },
-        // Written from our own measurements, not the brand's marketing copy.
-        description: buildProductJsonLdDescription(deal),
-        offers: {
-          '@type': 'Offer',
-          url: `${canonicalOrigin(this.document)}${canonicalProductPath}`,
-          priceCurrency: MARKET.currency,
-          price: deal.currentPrice.toFixed(2),
-          ...offerAvailability(deal.inStock),
-        },
-        // NO aggregateRating, on purpose (2026-10-06). Our rating is the store's
-        // own customer rating, and Google forbids marking up ratings taken from
-        // another site ("Don't aggregate reviews or ratings from other
-        // websites", review snippet guidelines); the penalty is losing rich
-        // results altogether. The rating stays on the page as text.
-      };
-
-      this.structuredDataEl = upsertJsonLdScript(this.document, this.structuredDataEl, jsonLd);
-
-      const categoryLabel = deal.category ? (CATEGORY_LABELS[deal.category] ?? deal.category) : null;
+      // About the page, not about the size being looked at.
+      this.pageMeta.set(productPageMeta(deal));
+      this.structuredDataEl = upsertJsonLdScript(
+        this.document,
+        this.structuredDataEl,
+        productPageJsonLd(deal, canonicalOrigin(this.document)),
+      );
       this.breadcrumbEl = upsertJsonLdScript(
         this.document,
         this.breadcrumbEl,
-        buildBreadcrumbJsonLd(this.document, [
-          { name: 'Home', path: '/' },
-          ...(categoryLabel && deal.category ? [{ name: categoryLabel, path: `/category/${deal.category}` }] : []),
-          // Same (display) name as the Product schema; raw names are all caps at some stores ("GOLD
-          // STANDARD 100% WHEY®"; SEO audit, item 11).
-          { name: displayedName, path: canonicalProductPath },
-        ]),
+        buildBreadcrumbJsonLd(this.document, productPageTrail(deal)),
       );
+    });
+
+    // The next page brings its own markup. A product's blocks left in the head
+    // would stay beside it: only a block of the same type is replaced.
+    this.destroyRef.onDestroy(() => {
+      this.structuredDataEl?.remove();
+      this.breadcrumbEl?.remove();
+      this.faqStructuredDataEl?.remove();
+    });
+
+    // Read only once the page is on screen: the server never sees the part
+    // after the "#", and hydration has to find what the server rendered.
+    afterNextRender(() => {
+      this.route.fragment
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((fragment) => this.sizeFromAddress.set(sizeIdFromFragment(fragment)));
     });
   }
 
@@ -517,13 +475,24 @@ export class DealsList implements OnInit {
     // The product modal is bound to the URL (/product/:id). The component
     // lives on between '' and 'product/:id' without being rebuilt (see
     // DealsRouteReuseStrategy), so parameter changes are handled here.
+    // Opened from another page of ours (the cheapest list, a guide): that page
+    // is there to go back to.
+    if (this.router.lastSuccessfulNavigation()?.previousNavigation) this.inAppNavigations++;
+
     this.router.events
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => {
-        if (event instanceof NavigationEnd) this.inAppNavigations++;
+        // One that replaced its history entry (an old address corrected, a
+        // filter changed) left no page of ours to go back to.
+        const replaced = this.router.lastSuccessfulNavigation()?.extras.replaceUrl;
+        if (event instanceof NavigationEnd && !replaced) this.inAppNavigations++;
       });
 
+    let isArrival = true;
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const arrivedHere = isArrival;
+      isArrival = false;
+
       const idParam = params.get('id');
       if (!idParam) {
         this.selectedDeal.set(null);
@@ -533,19 +502,19 @@ export class DealsList implements OnInit {
       const id = Number(idParam);
       const slugParam = params.get('slug');
 
-      const alreadyLoaded = this.deals().find((d) => d.productId === id);
-      if (alreadyLoaded) {
-        this.selectedDeal.set(alreadyLoaded);
-        this.ensureCanonicalSlug(alreadyLoaded, slugParam);
+      // The card just clicked is already here. Not on the address the visitor
+      // arrived at: hydration has to render what the server did, and a list's
+      // row lacks the other sizes.
+      const rowId = sizeIdFromFragment(this.route.snapshot.fragment) ?? id;
+      const alreadyLoaded = this.deals().find((d) => d.productId === rowId && productPageId(d) === id);
+      if (alreadyLoaded && !arrivedHere) {
+        this.showProduct(alreadyLoaded, id, slugParam);
         return;
       }
 
       this.productLoadError.set(false);
       this.dealsService.getProductById(id).subscribe({
-        next: (deal) => {
-          this.selectedDeal.set(deal);
-          this.ensureCanonicalSlug(deal, slugParam);
-        },
+        next: (deal) => this.showProduct(deal, id, slugParam),
         error: (err: HttpErrorResponse) => {
           if (err.status === 404) {
             showNotFound(this.router);
@@ -560,29 +529,17 @@ export class DealsList implements OnInit {
     });
   }
 
-  // Redirects to the canonical slug with replaceUrl when the slug is missing
-  // (old /product/:id links, typed addresses) or stale because the product
-  // name changed. During SSR this becomes a real HTTP redirect, which moves
-  // the ranking signal of bare /product/:id links to the canonical URL. A
-  // correct slug does nothing (no redirect loop).
-  private ensureCanonicalSlug(deal: Deal, slugParam: string | null): void {
-    // The store moved this record's address and a current record of the
-    // same product exists: the old address moves to the current one, so the
-    // two pages do not compete in search results.
-    if (deal.replacementProductId) {
-      this.router.navigate(['/product', deal.replacementProductId, slugify(deal.productName)], {
-        replaceUrl: true,
-        queryParamsHandling: 'preserve',
-      });
-      return;
-    }
+  // An outdated address (see productMove) is corrected on the way. During SSR
+  // that becomes a real HTTP redirect, which moves the old address's ranking
+  // signal to the page.
+  private showProduct(deal: Deal, requestedId: number, requestedSlug: string | null): void {
+    this.selectedDeal.set(deal);
+    const move = productMove(deal, requestedId, requestedSlug);
+    if (move) followProductMove(this.router, '/product', move);
+  }
 
-    const canonicalSlug = slugify(deal.productName);
-    if (slugParam === canonicalSlug) return;
-    this.router.navigate(['/product', deal.productId, canonicalSlug], {
-      replaceUrl: true,
-      queryParamsHandling: 'preserve',
-    });
+  protected nameSize(size: Deal): void {
+    nameSizeInAddress(this.location, size.productId);
   }
 
   protected setViewMode(mode: ViewMode): void {
@@ -940,7 +897,7 @@ export class DealsList implements OnInit {
   }
 
   protected openDeal(deal: Deal): void {
-    this.router.navigate(['/product', deal.productId, slugify(deal.productName)], { queryParamsHandling: 'preserve' });
+    this.router.navigate([productPath(deal)], { queryParamsHandling: 'preserve', fragment: sizeFragment(deal) });
   }
 
   /**
@@ -953,8 +910,8 @@ export class DealsList implements OnInit {
    * Arrived directly on /product/:id (search result, shared link): there is
    * no page of this site behind it, and location.back() would leave the site,
    * so navigate home instead. The component is created DURING the first
-   * navigation and misses its NavigationEnd, so a count of 0 means the visitor
-   * came in directly.
+   * navigation and misses its NavigationEnd; ngOnInit makes up for it when the
+   * visitor was already on the site, so a count of 0 means they came in directly.
    */
   protected closeDeal(): void {
     if (this.inAppNavigations > 0) {

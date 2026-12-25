@@ -19,12 +19,8 @@ LIMIT=800
 declare -A CEILING=(
   [frontend/src/app/admin-page/admin-page.html]=1478
   [frontend/src/app/admin-page/admin-page.ts]=883
-  # deals-list: +2 lines (31 Oct), SSR 503 when the list fails (the cache kept the 200 error page).
-  [frontend/src/app/deals-list/deals-list.ts]=991
-  # DealsQueryService: +4 lines (17 Nov), brand x category pairs follow the brand page's own-store
-  # rule; counting every seller put empty pages (404) in the sitemap. +4 lines (4 Dec): the product
-  # page's index flag (DealDto.PriceMoved), computed only by the single-product query.
-  [backend/src/IndirimTakip.Infrastructure/Deals/DealsQueryService.cs]=790
+  # deals-list: 991 -> 948 (25 Dec), the product page's meta moved to core/product-page-meta.ts.
+  [frontend/src/app/deals-list/deals-list.ts]=948
 )
 
 # The list is taken into a variable FIRST: set -e doesn't see the exit code of

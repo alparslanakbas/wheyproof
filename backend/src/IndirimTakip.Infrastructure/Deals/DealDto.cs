@@ -93,4 +93,12 @@ public record DealDto(
     // The product page asks to be indexed only when it has (4 Dec 2026). Search impressions fell from ~1,200
     // a day to near zero on 25 Oct and stayed there; on 24 Oct only 984 of the 5,579 listed products had ever
     // shown a price change, so most product pages were a flat line beside the store's own page.
-    bool? PriceMoved = null);
+    // Since 2026-12-25 a page holds every size of the product, and one size whose price moved is enough.
+    bool? PriceMoved = null,
+    // The page this size belongs to (see ProductPageRefresher): the id in its address and its name without the size.
+    // The id is always set in lists; the name is NULL for a product sold in one size, whose page carries its own name.
+    int? PageProductId = null,
+    string? PageName = null,
+    // Only from the single-product endpoint, and only for a product sold in several sizes: the sizes on sale now,
+    // cheapest first. NULL = one size. Empty = none of them is scraped any more.
+    IReadOnlyList<DealDto>? Sizes = null);

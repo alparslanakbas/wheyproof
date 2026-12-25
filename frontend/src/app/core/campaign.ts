@@ -6,7 +6,15 @@ import { Deal } from './deal.model';
  */
 export type CampaignProduct = Pick<
   Deal,
-  'productId' | 'productName' | 'brandName' | 'imageUrl' | 'currentPrice' | 'storeDiscountPercent' | 'storeUrl'
+  | 'productId'
+  | 'productName'
+  | 'pageProductId'
+  | 'pageName'
+  | 'brandName'
+  | 'imageUrl'
+  | 'currentPrice'
+  | 'storeDiscountPercent'
+  | 'storeUrl'
 >;
 
 /** A product that is really cheaper by the season-page rule (backend CampaignDiscount). */

@@ -24,7 +24,7 @@ import { PricePoint } from '../core/price-history.model';
 import { PriceHistoryService } from '../core/price-history.service';
 import { formatRelativeTime } from '../core/relative-time';
 import { SITE_NAME } from '../core/site-identity';
-import { slugify } from '../core/slugify';
+import { productPath, sizeFragment } from '../core/product-link';
 import { buildAreaPath, buildLinePath, toCoordinates } from '../core/spark-chart';
 import { SiteHeader } from '../site-header/site-header';
 import { showNotFound } from '../core/not-found-navigation';
@@ -143,9 +143,8 @@ export class ProductComparisonPage implements OnInit {
     return toCoordinates(points, Math.min(...prices), Math.max(...prices), CHART);
   }
 
-  protected productLink(deal: Deal): string[] {
-    return ['/product', String(deal.productId), slugify(deal.productName)];
-  }
+  protected readonly productPath = productPath;
+  protected readonly sizeFragment = sizeFragment;
 
   protected categoryLabel(slug: string | null): string {
     if (!slug) return '—';
