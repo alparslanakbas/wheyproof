@@ -12,11 +12,14 @@ import { FilterOptions, PagedResult } from './paged-result.model';
 import { ProductSparkline } from './product-sparkline.model';
 import { ValuePicks } from './value-pick.model';
 
-// Brand x category intersection: how many products a brand has per category.
+// Brand x category intersection: how many products a brand has per category,
+// and how many sizes they come in (see brand-comparison-index.ts). The size
+// count is missing only in an answer from an older backend, during a deploy.
 export interface BrandCategoryPair {
   brandName: string;
   category: string;
   productCount: number;
+  sizeCount?: number;
 }
 
 // Product count in the brand directory. SUMMING the brand x category pairs

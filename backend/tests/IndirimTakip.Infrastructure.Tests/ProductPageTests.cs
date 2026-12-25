@@ -146,7 +146,8 @@ public sealed class ProductPageDatabase : IAsyncLifetime
     {
         var now = DateTimeOffset.UtcNow;
         var brand = new Brand { Name = "Page Brand", BaseUrl = "https://pages.example" };
-        db.Brands.Add(brand);
+        // A comparison needs a second brand; this one has nothing to sell.
+        db.Brands.AddRange(brand, new Brand { Name = "Empty Brand", BaseUrl = "https://empty.example" });
         await db.SaveChangesAsync();
 
         // Saved one by one, so ids follow the order here.
@@ -156,6 +157,8 @@ public sealed class ProductPageDatabase : IAsyncLifetime
             {
                 BrandId = brand.Id, Name = name, Url = $"https://pages.example/products/{path}", Category = "protein-powder",
                 IsActive = active, InStock = true, Description = "Text", NutritionJson = "{}",
+                // "Whey - 5 lb": what the store calls the size. Only these products have a price per serving.
+                Size = name.EndsWith(" lb") ? name[(name.IndexOf(" - ") + 3)..] : null, ServingSizeGrams = 30,
             };
             for (var i = 0; i < prices.Length; i++)
             {
@@ -319,15 +322,87 @@ public class ProductPageDatabaseTests(ProductPageDatabase database) : IClassFixt
         Assert.Equal(0, await new ProductPageRefresher(db, NullLogger<ProductPageRefresher>.Instance).RefreshAsync());
     }
 
+    // The lists had a card per size until 2026-12-25. The filters still look at sizes, and the card shows one that fits.
     [DatabaseFact]
-    public async Task Lists_carry_the_page_of_every_size()
+    public async Task A_list_shows_a_product_once_with_the_size_that_fits()
     {
         await using var db = database.Context();
-        var list = await Service(db).GetDealsAsync(30, null, null, null, "whey", null, null, false, false, "price_asc", 1, 50);
-
+        var service = Service(db);
         var page = await Id(db, "whey?variant=1");
-        Assert.Equal(3, list.TotalCount);
-        Assert.All(list.Items, d => Assert.Equal((page, "Whey"), (d.PageProductId!.Value, d.PageName)));
+
+        async Task<DealDto> Card(string search, string? sort = null, decimal? min = null, decimal? max = null)
+        {
+            var list = await service.GetDealsAsync(30, null, null, null, search, min, max, false, false, sort, 1, 50);
+            Assert.Equal(1, list.TotalCount);
+            return Assert.Single(list.Items);
+        }
+
+        foreach (var (card, size) in new[]
+        {
+            (await Card("whey"), "Whey - 5 lb"), // the page's own size: no drop to rank by
+            (await Card("whey", "price_asc"), "Whey - 2 lb"),
+            (await Card("whey", "price_desc"), "Whey - 10 lb"),
+            (await Card("whey", "price_desc", min: 40m, max: 60m), "Whey - 5 lb"),
+            (await Card("10 lb"), "Whey - 10 lb"),
+        })
+        {
+            Assert.Equal((size, page, "Whey"), (card.ProductName, card.PageProductId!.Value, card.PageName));
+            // The product's sizes on sale, also the ones the filter left out; not the stale or the hidden one.
+            Assert.Equal((3, 30m, 100m), (card.SizeCount, card.LowestSizePrice, card.HighestSizePrice));
+        }
+
+        Assert.Null((await Card("creatine")).SizeCount);
+        // Its other size is hidden: one left on sale, on the hidden size's page.
+        var gainer = await Card("gainer");
+        Assert.Equal(("Gainer - 12 lb", await Id(db, "gainer?variant=1"), null),
+            (gainer.ProductName, gainer.PageProductId!.Value, gainer.SizeCount));
+    }
+
+    // Whey, Creatine, Gainer, Casein and the two Vitamin C pages: 6 products in 9 sizes. A count that disagrees with
+    // the list under it is what a visitor notices first.
+    [DatabaseFact]
+    public async Task Every_count_agrees_with_the_list()
+    {
+        await using var db = database.Context();
+        var service = Service(db);
+        var catalog = new CatalogStatsQueryService(db);
+
+        foreach (var sort in new[] { null, "name_asc", "name_desc", "price_asc", "price_desc", "newest", "oldest" })
+        {
+            var products = new List<int>();
+            for (var page = 1; page <= 3; page++)
+            {
+                var list = await service.GetDealsAsync(30, null, null, null, null, null, null, false, false, sort, page, 2);
+                Assert.Equal((6, 2), (list.TotalCount, list.Items.Count));
+                products.AddRange(list.Items.Select(d => d.PageProductId!.Value));
+            }
+            Assert.Equal(6, products.Distinct().Count());
+        }
+
+        Assert.Equal(6, (await catalog.GetHomepageStatsAsync()).TotalProducts);
+        Assert.Equal(6, (await catalog.GetBrandStatsAsync("Page Brand")).TotalProducts);
+        Assert.Equal(6, (await catalog.GetCategoryPriceStatsAsync("protein-powder"))!.ProductCount);
+        Assert.Equal(6, Assert.Single(await service.GetBrandProductCountsAsync()).ProductCount);
+        var pair = Assert.Single(await service.GetBrandCategoryPairsAsync());
+        Assert.Equal((6, 9), (pair.ProductCount, pair.SizeCount));
+
+        // Stale sizes counted here before: the store left the old casein page and the 1 lb whey.
+        var comparison = (await service.GetBrandComparisonAsync("Page Brand", "Empty Brand"))!;
+        Assert.Equal((6, 6, 0), (comparison.Brand1TotalProducts, Assert.Single(comparison.Categories).Brand1Count, comparison.Brand2TotalProducts));
+    }
+
+    [DatabaseFact]
+    public async Task The_value_table_ranks_each_product_by_its_best_size()
+    {
+        await using var db = database.Context();
+        var service = Service(db);
+
+        var table = await service.GetBestValuePerServingAsync("protein-powder", null, null, 1, 10);
+
+        // No creatine or vitamin C: the size isn't known, so neither is the number of servings.
+        Assert.Equal(["Gainer - 12 lb", "Whey - 10 lb", "Casein - 4 lb"], table.Items.Select(d => d.ProductName));
+        Assert.Equal(3, table.TotalCount);
+        Assert.Equal(["Page Brand"], await service.GetBestValueBrandsAsync("protein-powder"));
     }
 
     // IndexNow: a page opens to search engines when a price of the product first moves, so that is the moment to

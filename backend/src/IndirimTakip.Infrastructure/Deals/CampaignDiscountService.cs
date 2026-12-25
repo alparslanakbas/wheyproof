@@ -75,7 +75,7 @@ public sealed class CampaignDiscountService(AppDbContext db, DealsQueryService d
 
     private const string Query = """
         WITH fresh AS (
-            SELECT p."Id", p."LatestPrice" AS price
+            SELECT p."Id", COALESCE(p."PageProductId", p."Id") AS page, p."LatestPrice" AS price
             FROM "Products" p JOIN "Brands" b ON b."Id" = p."BrandId"
             WHERE p."IsActive" AND b."IsActive" AND p."LatestScrapedAt" > now() - @fresh
               AND p."LatestPrice" > 0 AND p."LatestStoreOldPrice" > p."LatestPrice"
@@ -86,13 +86,13 @@ public sealed class CampaignDiscountService(AppDbContext db, DealsQueryService d
             GROUP BY f."Id"
         ),
         run AS (
-            SELECT f."Id", f.price,
+            SELECT f."Id", f.page, f.price,
                    (SELECT min(ph."ScrapedAt") FROM "PriceHistories" ph
                     WHERE ph."ProductId" = f."Id" AND ph."ScrapedAt" > coalesce(d.seen_at, '-infinity')) AS run_start
             FROM fresh f LEFT JOIN last_different d ON d."Id" = f."Id"
         ),
         prior AS (
-            SELECT r."Id", r.price, r.run_start,
+            SELECT r."Id", r.page, r.price, r.run_start,
                    (SELECT min(x.price) FROM (
                         SELECT ph."Price" AS price FROM "PriceHistories" ph
                         WHERE ph."ProductId" = r."Id" AND ph."ScrapedAt" >= r.run_start - @window AND ph."ScrapedAt" < r.run_start
@@ -102,7 +102,7 @@ public sealed class CampaignDiscountService(AppDbContext db, DealsQueryService d
                     WHERE ph."ProductId" = r."Id" AND ph."ScrapedAt" >= r.run_start - @window AND ph."ScrapedAt" < r.run_start) AS prior_days
             FROM run r
         )
-        SELECT o."Id" AS "ProductId", o.price AS "Price", o.prior_min AS "PriorLowest", o.run_start AS "RunStart",
+        SELECT o."Id" AS "ProductId", o.page AS "PageId", o.price AS "Price", o.prior_min AS "PriorLowest", o.run_start AS "RunStart",
                CASE
                    WHEN o.run_start <= now() - @window THEN 'permanent'
                    WHEN o.prior_days < @dataDays OR o.prior_min IS NULL THEN 'insufficient'
@@ -127,24 +127,43 @@ public sealed class CampaignDiscountService(AppDbContext db, DealsQueryService d
         var products = (await deals.GetDealsByIdsAsync(real.Select(r => r.ProductId).ToList(), cancellationToken: cancellationToken))
             .ToDictionary(d => d.ProductId);
 
+        // The rule judges sizes, because every size has its own price; the page is about products, each on one card. A
+        // product counts once, for the verdict that says the most for it: one really cheaper size makes it really
+        // cheaper, and its card shows that size (one that can be bought, then the biggest drop).
         var list = real
             .Where(r => products.ContainsKey(r.ProductId))
-            .Select(r => new CampaignDiscount(
-                CampaignProduct.From(products[r.ProductId]),
-                r.PriorLowest!.Value,
-                Math.Round(100 * (r.PriorLowest.Value - r.Price) / r.PriorLowest.Value, 1),
-                r.RunStart))
-            .OrderByDescending(d => d.RealPercent)
+            .GroupBy(r => r.PageId)
+            .Select(sizes => sizes
+                .Select(r => (Row: r, Deal: products[r.ProductId], Percent: RealPercent(r)))
+                .OrderBy(x => x.Deal.InStock == false)
+                .ThenByDescending(x => x.Percent)
+                .ThenBy(x => x.Row.Price)
+                .ThenBy(x => x.Row.ProductId)
+                .First())
+            .OrderByDescending(x => x.Percent)
+            .ThenBy(x => x.Row.ProductId)
+            .Select(x => new CampaignDiscount(CampaignProduct.From(x.Deal), x.Row.PriorLowest!.Value, x.Percent, x.Row.RunStart))
             .ToList();
 
-        int Count(string cls) => rows.Count(r => r.Class == cls);
+        var verdicts = rows
+            .GroupBy(r => r.PageId)
+            .Select(sizes => Verdicts.First(verdict => sizes.Any(r => r.Class == verdict)))
+            .ToList();
+        int Count(string verdict) => verdicts.Count(v => v == verdict);
         return new CampaignSummary(
-            DateTimeOffset.UtcNow, rows.Count, real.Count, Count("not-cheaper"), Count("permanent"), Count("insufficient"), list);
+            DateTimeOffset.UtcNow, verdicts.Count, Count("real"), Count("not-cheaper"), Count("permanent"), Count("insufficient"), list);
     }
+
+    // The classes of the query, the one that says the most for a product first.
+    private static readonly string[] Verdicts = ["real", "not-cheaper", "permanent", "insufficient"];
+
+    private static decimal RealPercent(CampaignRow row) =>
+        Math.Round(100 * (row.PriorLowest!.Value - row.Price) / row.PriorLowest.Value, 1);
 
     internal sealed class CampaignRow
     {
         public int ProductId { get; set; }
+        public int PageId { get; set; }
         public decimal Price { get; set; }
         public decimal? PriorLowest { get; set; }
         public DateTimeOffset RunStart { get; set; }

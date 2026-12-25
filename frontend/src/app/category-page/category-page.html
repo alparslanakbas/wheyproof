@@ -133,12 +133,15 @@
                       </div>
                       <div>
                         <div class="text-[10px] uppercase tracking-[0.08em] text-[var(--noc-accent)]">{{ deal.brandName }}</div>
-                        <a [href]="productHref(deal)" (click)="onProductClick($event, deal)" [title]="displayName(deal.productName)" class="line-clamp-2 max-w-xs text-[13px] font-medium hover:text-[var(--noc-accent)]">{{ displayName(deal.productName) }}</a>
+                        <a [href]="productHref(deal)" (click)="onProductClick($event, deal)" [title]="displayName(deal.productName)" class="line-clamp-2 max-w-xs text-[13px] font-medium hover:text-[var(--noc-accent)]">{{ card.title(deal) }}</a>
                       </div>
                     </div>
                   </td>
                   <td class="px-[16.8px] py-[11.2px] text-[var(--noc-neutral-500)]">
-                    {{ deal.size }}{{ deal.size && deal.flavor ? ' · ' : '' }}{{ deal.flavor }}
+                    {{ card.size(deal) }}
+                    @if (card.options(deal); as options) {
+                      <div class="text-xs">{{ options }}</div>
+                    }
                     @if (deal.inStock === false) {
                       <span class="pa-outofstock-badge">Out of stock</span>
                     }

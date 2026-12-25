@@ -11,6 +11,7 @@ import { MARKET, formatPrice } from '../core/market';
 import { PageMetaService, upsertJsonLdScript } from '../core/page-meta.service';
 import { PriceHistoryService } from '../core/price-history.service';
 import { productHref } from '../core/product-link';
+import { PRODUCT_CARD } from '../core/product-sizes';
 import { SITE_NAME } from '../core/site-identity';
 import { NewsletterSignup } from '../newsletter-signup/newsletter-signup';
 import { SiteHeader } from '../site-header/site-header';
@@ -51,6 +52,7 @@ export class BlackFridayPage implements OnInit {
 
   protected readonly displayName = displayName;
   protected readonly productHref = productHref;
+  protected readonly card = PRODUCT_CARD;
   protected readonly formatPrice = formatPrice;
 
   ngOnInit(): void {

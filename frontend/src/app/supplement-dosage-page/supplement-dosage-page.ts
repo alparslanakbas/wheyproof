@@ -63,9 +63,10 @@ export class SupplementDosagePage implements OnInit {
   protected readonly loadError = signal(false);
   private readonly products = signal<Deal[]>([]);
 
-  // The whole category arrives in one request (≤100 products), so search,
-  // brand filter and pagination run CLIENT-SIDE with no extra network call;
-  // changing the daily dose re-sorts instantly.
+  // One request brings the products with a known weight, cheapest gram first
+  // (100 at most; no ingredient has more), so search, brand filter and
+  // pagination run CLIENT-SIDE with no extra network call; changing the daily
+  // dose re-sorts instantly.
   protected readonly searchQuery = signal('');
   protected readonly selectedBrands = signal<Set<string>>(new Set());
   protected readonly currentPage = signal(1);
@@ -217,6 +218,10 @@ export class SupplementDosagePage implements OnInit {
       .getAllProducts({
         categories: config.category ? [config.category] : [],
         search: config.searchTerm ?? undefined,
+        // The page is about cost per day, so the cut at 100 must be by price per
+        // gram. In the default order it dropped two thirds of the creatines, the
+        // cheapest among them.
+        sortBy: 'per_gram',
         pageSize: 100,
         expandSynonyms: false,
       })

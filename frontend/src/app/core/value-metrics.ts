@@ -17,7 +17,7 @@ import { packageGrams } from './package-size';
 export const PROTEIN_REFERENCE_GRAMS = 30;
 
 /**
- * Servings in the package. Same order as the backend's `CalculateServings`:
+ * Servings in the package. Same order as the backend's `ProductCards.Servings`:
  * the brand's own statement first, otherwise package weight ÷ serving size.
  */
 export function servingsInPackage(deal: Deal): number | null {

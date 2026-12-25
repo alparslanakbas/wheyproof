@@ -22,15 +22,21 @@ import { brandSlug } from './brand-slug';
 export const MIN_PRODUCTS_FOR_COMPARISON = 40;
 
 /** Slugs of the brands that can be compared. Counts come from the brand x
- *  category pairs (/api/brand-category-pairs), summed per brand. */
-export function comparableBrandSlugs(pairs: readonly { brandName: string; productCount: number }[]): Set<string> {
-  const productCount = new Map<string, number>();
+ *  category pairs (/api/brand-category-pairs), summed per brand.
+ *
+ *  Every size counts, because the averages are over prices and every size has
+ *  its own. productCount used to mean the same; since 25 Dec 2026 it counts a
+ *  product once, like the lists. */
+export function comparableBrandSlugs(
+  pairs: readonly { brandName: string; productCount: number; sizeCount?: number }[],
+): Set<string> {
+  const pricesByBrand = new Map<string, number>();
   for (const pair of pairs) {
     const slug = brandSlug(pair.brandName);
-    productCount.set(slug, (productCount.get(slug) ?? 0) + pair.productCount);
+    pricesByBrand.set(slug, (pricesByBrand.get(slug) ?? 0) + (pair.sizeCount ?? pair.productCount));
   }
   return new Set(
-    [...productCount].filter(([, count]) => count >= MIN_PRODUCTS_FOR_COMPARISON).map(([slug]) => slug),
+    [...pricesByBrand].filter(([, count]) => count >= MIN_PRODUCTS_FOR_COMPARISON).map(([slug]) => slug),
   );
 }
 

@@ -1,6 +1,7 @@
 using IndirimTakip.Core.Entities;
 using IndirimTakip.Infrastructure.Deals;
 using IndirimTakip.Infrastructure.Images;
+using IndirimTakip.Infrastructure.Scraping;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -46,6 +47,7 @@ public sealed class CampaignDatabase : IAsyncLifetime
         await db.Database.MigrateAsync();
         await SeedAsync(db);
         await new PriceSummaryRefresher(db, NullLogger<PriceSummaryRefresher>.Instance).RefreshAsync();
+        await new ProductPageRefresher(db, NullLogger<ProductPageRefresher>.Instance).RefreshAsync();
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -59,7 +61,7 @@ public sealed class CampaignDatabase : IAsyncLifetime
         db.Brands.Add(brand);
 
         var n = 0;
-        void Add(string name, decimal? wasPrice, params decimal[] prices)
+        Product Add(string name, decimal? wasPrice, params decimal[] prices)
         {
             n++;
             var product = new Product { Brand = brand, Name = name, Url = $"https://campaign.example/{n}", Category = "mass-gainer" };
@@ -74,6 +76,7 @@ public sealed class CampaignDatabase : IAsyncLifetime
                 });
             }
             db.Products.Add(product);
+            return product;
         }
 
         Add("Campaign Real", 1000m, [.. Enumerable.Repeat(1000m, 10), 850m, 850m]);
@@ -86,6 +89,13 @@ public sealed class CampaignDatabase : IAsyncLifetime
         Add("Campaign Back From Sale", 1500m, [.. Enumerable.Repeat(300m, 10), 900m, 900m, 900m]);
         Add("Campaign Short History", 900m, 600m, 600m, 600m);
         Add("Campaign No Was Price", null, 500m, 500m);
+
+        // One product in four sizes, each with a verdict of its own.
+        Add("Campaign Sizes - 1 lb", 1200m, [.. Enumerable.Repeat(700m, 10), 900m, 900m, 900m]).Url = "https://campaign.example/sizes?variant=1";
+        Add("Campaign Sizes - 2 lb", 1000m, [.. Enumerable.Repeat(1000m, 10), 900m, 900m]).Url = "https://campaign.example/sizes?variant=2";
+        Add("Campaign Sizes - 5 lb", 1200m, [.. Enumerable.Repeat(800m, 35)]).Url = "https://campaign.example/sizes?variant=3";
+        var soldOut = Add("Campaign Sizes - 10 lb", 2000m, [.. Enumerable.Repeat(2000m, 10), 1200m, 1200m]);
+        (soldOut.Url, soldOut.InStock) = ("https://campaign.example/sizes?variant=4", false);
 
         await db.SaveChangesAsync();
     }
@@ -101,10 +111,12 @@ public class CampaignDiscountTests(CampaignDatabase database) : IClassFixture<Ca
 
         var summary = await new CampaignDiscountService(db, deals).SummaryAsync();
 
-        Assert.Equal(6, summary.StoreSaysSale);
-        Assert.Equal((2, 2, 1, 1), (summary.Real, summary.NotCheaper, summary.Permanent, summary.InsufficientData));
+        // A product counts once, whatever its sizes say: one really cheaper size makes it really cheaper. Its card shows
+        // the best size that can be bought (the 10 lb is 40 % down and sold out).
+        Assert.Equal(7, summary.StoreSaysSale);
+        Assert.Equal((3, 2, 1, 1), (summary.Real, summary.NotCheaper, summary.Permanent, summary.InsufficientData));
         Assert.Equal(
-            [("Campaign Real", 1000m, 15.0m), ("Campaign One-Day Error", 1000m, 5.0m)],
+            [("Campaign Real", 1000m, 15.0m), ("Campaign Sizes - 2 lb", 1000m, 10.0m), ("Campaign One-Day Error", 1000m, 5.0m)],
             summary.RealDiscounts.Select(d => (d.Product.ProductName, d.PriorLowest, d.RealPercent)));
         // The card's fields come across from DealDto (15 % under 1000).
         Assert.Equal(850m, summary.RealDiscounts[0].Product.CurrentPrice);

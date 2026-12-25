@@ -24,6 +24,15 @@ describe('comparableBrandSlugs', () => {
     expect(slugs.has('kaged')).toBe(false);
   });
 
+  // The averages are over prices, and every size has one. Counting products would have closed the pages of six brands.
+  it('counts sizes, not products', () => {
+    const slugs = comparableBrandSlugs([
+      { brandName: 'Ghost', productCount: 12, sizeCount: MIN_PRODUCTS_FOR_COMPARISON },
+      { brandName: 'Kaged', productCount: 12, sizeCount: MIN_PRODUCTS_FOR_COMPARISON - 1 },
+    ]);
+    expect([...slugs]).toEqual(['ghost']);
+  });
+
   it('answers in slugs, the form the comparison address uses', () => {
     const slugs = comparableBrandSlugs([{ brandName: 'Transparent Labs', productCount: 50 }]);
     expect(slugs.has('transparent-labs')).toBe(true);

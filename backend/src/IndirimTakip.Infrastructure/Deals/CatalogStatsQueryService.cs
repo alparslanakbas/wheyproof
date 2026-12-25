@@ -15,6 +15,11 @@ namespace IndirimTakip.Infrastructure.Deals;
 /// threshold and the seller labels with it. A PURE MOVE: the bodies are
 /// unchanged; endpoint JSON output and route metadata were compared before and
 /// after.
+///
+/// <b>A PRODUCT COUNTS ONCE, however many sizes it has</b> (2026-12-25), like in
+/// the lists (<see cref="ProductCards"/>): the counts are of distinct pages, and
+/// a product is discounted when at least one of its sizes is. Average, lowest
+/// and highest prices stay per size, because every size has its own.
 /// </remarks>
 public sealed class CatalogStatsQueryService(AppDbContext db)
 {
@@ -84,7 +89,7 @@ public sealed class CatalogStatsQueryService(AppDbContext db)
             where b.IsActive && p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).Select(ph => ph.ScrapedAt).FirstOrDefault() >= staleSince
             select p).AsNoTracking();
 
-        var totalProducts = await activeProducts.CountAsync(cancellationToken);
+        var totalProducts = await activeProducts.Select(p => p.PageProductId ?? p.Id).Distinct().CountAsync(cancellationToken);
 
         // This used to pull Latest/ReferencePrice/ThirtyDayLowPrice of every active
         // product into .NET with ToListAsync and count in memory with
@@ -94,6 +99,7 @@ public sealed class CatalogStatsQueryService(AppDbContext db)
         // so only two integers cross the network.
         var statsQuery = activeProducts.Select(p => new
         {
+            PageId = p.PageProductId ?? p.Id,
             Latest = p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).Select(ph => (decimal?)ph.Price).FirstOrDefault(),
             // The reference matches the lists: the summary's usual price, or the
             // window's high when there's no summary yet (see PriceSummaryRefresher).
@@ -102,13 +108,13 @@ public sealed class CatalogStatsQueryService(AppDbContext db)
             ThirtyDayLowPrice = p.PriceHistories.Where(ph => ph.ScrapedAt >= referenceSince).Min(ph => (decimal?)ph.Price),
         });
 
-        var discountCount = await statsQuery.CountAsync(
-            r => r.Latest != null && r.ReferencePrice != null && r.Latest < r.ReferencePrice,
-            cancellationToken);
-        var thirtyDayLowCount = await statsQuery.CountAsync(
-            r => r.Latest != null && r.ThirtyDayLowPrice != null && r.ReferencePrice != null
-                 && r.Latest <= r.ThirtyDayLowPrice && r.ThirtyDayLowPrice < r.ReferencePrice,
-            cancellationToken);
+        var discountCount = await statsQuery
+            .Where(r => r.Latest != null && r.ReferencePrice != null && r.Latest < r.ReferencePrice)
+            .Select(r => r.PageId).Distinct().CountAsync(cancellationToken);
+        var thirtyDayLowCount = await statsQuery
+            .Where(r => r.Latest != null && r.ThirtyDayLowPrice != null && r.ReferencePrice != null
+                 && r.Latest <= r.ThirtyDayLowPrice && r.ThirtyDayLowPrice < r.ReferencePrice)
+            .Select(r => r.PageId).Distinct().CountAsync(cancellationToken);
         var lastScanAt = await db.PriceHistories.MaxAsync(ph => (DateTimeOffset?)ph.ScrapedAt, cancellationToken);
 
         return new HomepageStatsDto(totalProducts, discountCount, thirtyDayLowCount, lastScanAt);
@@ -136,10 +142,11 @@ public sealed class CatalogStatsQueryService(AppDbContext db)
                   && p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).Select(ph => ph.ScrapedAt).FirstOrDefault() >= staleSince
             select p).AsNoTracking();
 
-        var totalProducts = await activeProducts.CountAsync(cancellationToken);
+        var totalProducts = await activeProducts.Select(p => p.PageProductId ?? p.Id).Distinct().CountAsync(cancellationToken);
 
         var statsQuery = activeProducts.Select(p => new
         {
+            PageId = p.PageProductId ?? p.Id,
             Latest = p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).Select(ph => (decimal?)ph.Price).FirstOrDefault(),
             // The reference matches the lists: the summary's usual price, or the
             // window's high when there's no summary yet (see PriceSummaryRefresher).
@@ -149,17 +156,17 @@ public sealed class CatalogStatsQueryService(AppDbContext db)
         });
 
         var discountedQuery = statsQuery.Where(r => r.Latest != null && r.ReferencePrice != null && r.Latest < r.ReferencePrice);
-        var discountCount = await discountedQuery.CountAsync(cancellationToken);
+        var discountCount = await discountedQuery.Select(r => r.PageId).Distinct().CountAsync(cancellationToken);
         var averageDiscountPercent = discountCount > 0
             ? Math.Round(
                 await discountedQuery.AverageAsync(r => (double)((r.ReferencePrice!.Value - r.Latest!.Value) / r.ReferencePrice.Value * 100), cancellationToken),
                 1)
             : (double?)null;
 
-        var thirtyDayLowCount = await statsQuery.CountAsync(
-            r => r.Latest != null && r.ThirtyDayLowPrice != null && r.ReferencePrice != null
-                 && r.Latest <= r.ThirtyDayLowPrice && r.ThirtyDayLowPrice < r.ReferencePrice,
-            cancellationToken);
+        var thirtyDayLowCount = await statsQuery
+            .Where(r => r.Latest != null && r.ThirtyDayLowPrice != null && r.ReferencePrice != null
+                 && r.Latest <= r.ThirtyDayLowPrice && r.ThirtyDayLowPrice < r.ReferencePrice)
+            .Select(r => r.PageId).Distinct().CountAsync(cancellationToken);
 
         var lastScanAt = totalProducts > 0
             ? await (from p in db.Products
@@ -188,15 +195,16 @@ public sealed class CatalogStatsQueryService(AppDbContext db)
     {
         var staleSince = DateTimeOffset.UtcNow.Subtract(DealsQueryService.StaleThreshold);
 
-        var latestPrices = (
+        var sizes =
             from p in db.Products
             join b in db.Brands on p.BrandId equals b.Id
             where b.IsActive && p.Category == category
             let latest = p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).FirstOrDefault()
             where latest != null && latest.ScrapedAt >= staleSince
-            select latest.Price);
+            select new { PageId = p.PageProductId ?? p.Id, latest.Price };
+        var latestPrices = sizes.Select(s => s.Price);
 
-        var count = await latestPrices.CountAsync(cancellationToken);
+        var count = await sizes.Select(s => s.PageId).Distinct().CountAsync(cancellationToken);
         if (count == 0) return null;
 
         var avg = await latestPrices.AverageAsync(cancellationToken);

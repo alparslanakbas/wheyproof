@@ -101,4 +101,10 @@ public record DealDto(
     string? PageName = null,
     // Only from the single-product endpoint, and only for a product sold in several sizes: the sizes on sale now,
     // cheapest first. NULL = one size. Empty = none of them is scraped any more.
-    IReadOnlyList<DealDto>? Sizes = null);
+    IReadOnlyList<DealDto>? Sizes = null,
+    // Only in lists: how many sizes of the product are on sale, and their lowest and highest price. A list shows a
+    // product once, with one of its sizes (see ProductCards), so the card has to say that there are others.
+    // NULL = one size.
+    int? SizeCount = null,
+    decimal? LowestSizePrice = null,
+    decimal? HighestSizePrice = null);

@@ -92,8 +92,8 @@
                     <img [src]="d.product.imageUrl" [alt]="displayName(d.product.productName)" loading="lazy" class="h-16 w-16 shrink-0 rounded-[10px] bg-[var(--noc-neutral-100)] object-contain p-1.5" />
                   }
                   <div class="min-w-0">
-                    <div class="text-[11px] text-[var(--noc-neutral-500)]">{{ d.product.brandName }}</div>
-                    <a [href]="productHref(d.product)" class="line-clamp-2 text-sm font-semibold leading-snug hover:text-[var(--noc-accent)]">{{ displayName(d.product.productName) }}</a>
+                    <div class="text-[11px] text-[var(--noc-neutral-500)]">{{ d.product.brandName }}{{ card.size(d.product) ? ' · ' + card.size(d.product) : '' }}</div>
+                    <a [href]="productHref(d.product)" class="line-clamp-2 text-sm font-semibold leading-snug hover:text-[var(--noc-accent)]">{{ card.title(d.product) }}</a>
                   </div>
                 </div>
                 <div class="mt-3 text-xl font-bold tracking-[-0.02em]">{{ formatPrice(d.product.currentPrice) }}</div>

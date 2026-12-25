@@ -234,16 +234,16 @@ export class ProductReviewPage implements OnInit {
     this.bestValueInCategory.set([]);
     if (!page.category) return;
 
-    // The other sizes of this product aren't alternatives to it.
+    // Both lists have one card per product, and this product's own may be among
+    // them: ask for one more and leave it out.
     const others = (items: Deal[]) => items.filter((d) => productPageId(d) !== productPageId(page));
-    const own = Math.max(1, this.sizes().length);
 
     this.dealsService.getCategoryPriceStats(page.category).subscribe((stats) => this.categoryStats.set(stats));
     this.dealsService
-      .getAllProducts({ categories: [page.category], pageSize: SIMILAR_PRODUCTS_LIMIT + own })
+      .getAllProducts({ categories: [page.category], pageSize: SIMILAR_PRODUCTS_LIMIT + 1 })
       .subscribe((result) => this.similarProducts.set(others(result.items).slice(0, SIMILAR_PRODUCTS_LIMIT)));
     this.dealsService
-      .getBestValuePerServing({ category: page.category, pageSize: BEST_VALUE_LIMIT + own })
+      .getBestValuePerServing({ category: page.category, pageSize: BEST_VALUE_LIMIT + 1 })
       .subscribe({
         next: (result) => this.bestValueInCategory.set(others(result.items).slice(0, BEST_VALUE_LIMIT)),
         // With no serving data in the category the endpoint can return
@@ -254,7 +254,7 @@ export class ProductReviewPage implements OnInit {
   }
 
   // Price per serving for any Deal (every row of the comparison tables),
-  // with the same rules as the backend's CalculateServings.
+  // with the same rules as the backend's ProductCards.
   protected pricePerServingFor(deal: Deal): number | null {
     return pricePerServing(deal);
   }

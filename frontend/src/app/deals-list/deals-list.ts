@@ -34,7 +34,7 @@ import { formatRelativeTime } from '../core/relative-time';
 import { SITE_NAME } from '../core/site-identity';
 import { followProductMove, productHref, productMove, productPageId, productPageName, productPath, shouldHandleInApp, sizeFragment } from '../core/product-link';
 import { productPageJsonLd, productPageMeta, productPageTrail } from '../core/product-page-meta';
-import { nameSizeInAddress, sizeIdFromFragment, sizeToShow } from '../core/product-sizes';
+import { PRODUCT_CARD, nameSizeInAddress, sizeIdFromFragment, sizeToShow } from '../core/product-sizes';
 import { buildAreaPath, buildLinePath, toCoordinates } from '../core/spark-chart';
 import { SubscribeService } from '../core/subscribe.service';
 import { ThemePreference, ThemeService } from '../core/theme.service';
@@ -115,6 +115,7 @@ export class DealsList implements OnInit {
   protected readonly displayName = displayName;
   protected readonly productPageName = productPageName;
   protected readonly trackedLow = TRACKED_LOW;
+  protected readonly card = PRODUCT_CARD;
   private readonly dealsService = inject(DealsService);
   private readonly couponsService = inject(CouponsService);
   private readonly articlesService = inject(ArticlesService);
@@ -239,9 +240,6 @@ export class DealsList implements OnInit {
   // "Back to top" button that appears after scrolling down.
   protected readonly showScrollTop = signal(false);
 
-  // Total catalog size for the home page, independent of the current tab or
-  // filter, straight from /api/products.
-  protected readonly siteProductCount = signal(0);
   protected readonly faqItems = FAQ_ITEMS;
 
   // Live scan strip, from /api/stats once per page load.
@@ -367,8 +365,6 @@ export class DealsList implements OnInit {
       next: (products) => this.preferredProductCandidates.set(products),
       error: () => this.preferredProductCandidates.set([]),
     });
-    // pageSize 1: only the total count is needed.
-    this.dealsService.getAllProducts({ pageSize: 1 }).subscribe((result) => this.siteProductCount.set(result.totalCount));
     this.dealsService.getStats().subscribe((stats) => this.stats.set(stats));
     this.favoritesService.ensureCount();
     this.articlesService.getArticles().subscribe((articles) => this.articles.set(articles.slice(0, 3)));

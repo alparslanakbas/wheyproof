@@ -19,8 +19,8 @@ LIMIT=800
 declare -A CEILING=(
   [frontend/src/app/admin-page/admin-page.html]=1478
   [frontend/src/app/admin-page/admin-page.ts]=883
-  # deals-list: 991 -> 948 (25 Dec), the product page's meta moved to core/product-page-meta.ts.
-  [frontend/src/app/deals-list/deals-list.ts]=948
+  # deals-list: 991 -> 944 (25 Dec), the product page's meta moved to core/product-page-meta.ts.
+  [frontend/src/app/deals-list/deals-list.ts]=944
 )
 
 # The list is taken into a variable FIRST: set -e doesn't see the exit code of

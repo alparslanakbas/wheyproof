@@ -91,4 +91,17 @@ public partial class DealsQueryService
 
         return deal with { ReplacementProductId = replacementId };
     }
+
+    // What a card in a list says about the product's other sizes: how many are on sale, and from which price to which.
+    // These are the sizes the product page shows, not only the ones the list's filters let through.
+    private async Task<Dictionary<int, SizesOnSale>> SizesOnSaleAsync(
+        List<int> pageIds, DateTimeOffset staleSince, CancellationToken cancellationToken) =>
+        await db.Products
+            .Where(p => p.PageProductId != null && pageIds.Contains(p.PageProductId.Value)
+                && p.LatestScrapedAt >= staleSince && p.LatestPrice != null)
+            .GroupBy(p => p.PageProductId!.Value)
+            .Select(g => new SizesOnSale(g.Key, g.Count(), g.Min(p => p.LatestPrice!.Value), g.Max(p => p.LatestPrice!.Value)))
+            .ToDictionaryAsync(s => s.PageId, cancellationToken);
+
+    private sealed record SizesOnSale(int PageId, int Count, decimal Lowest, decimal Highest);
 }

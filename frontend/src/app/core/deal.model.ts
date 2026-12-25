@@ -12,6 +12,11 @@ export interface Deal {
   // Null for a product sold in one size, empty when the store no longer
   // returns any of them.
   sizes?: Deal[] | null;
+  // Only in lists, which show a product once with one of its sizes: how many
+  // are on sale, and their lowest and highest price. Null for one size.
+  sizeCount?: number | null;
+  lowestSizePrice?: number | null;
+  highestSizePrice?: number | null;
   productUrl: string;
   imageUrl: string | null;
   category: string | null;

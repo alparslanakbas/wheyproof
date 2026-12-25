@@ -1,5 +1,6 @@
 import { Deal } from './deal.model';
-import { measureText, sizeIdFromFragment, sizeLabel, sizeMeasure, sizeToShow, sizeWord } from './product-sizes';
+import { formatPrice } from './market';
+import { PRODUCT_CARD, measureText, sizeIdFromFragment, sizeLabel, sizeMeasure, sizeToShow, sizeWord } from './product-sizes';
 
 function size(id: number, label: string, overrides: Partial<Deal> = {}): Deal {
   return {
@@ -73,6 +74,36 @@ describe('size names', () => {
     expect(sizeWord([size(1, '1 lb'), size(2, '2 lb')])).toBe('size');
     expect(sizeWord([size(1, 'Lemon', { size: '30 servings' }), size(2, 'Berry', { size: '30 servings' })])).toBe('option');
     expect(sizeWord([size(1, '1 lb'), size(2, 'Trio', { size: null })])).toBe('option');
+  });
+});
+
+describe('PRODUCT_CARD', () => {
+  it('names the product, then the size its price belongs to', () => {
+    const card = size(1, '5 lb', { productName: 'GOLD WHEY - 5 lb', pageName: 'GOLD WHEY' });
+    expect(PRODUCT_CARD.title(card)).toBe('Gold Whey');
+    expect(PRODUCT_CARD.size(card)).toBe('5 lb');
+  });
+
+  it('a product sold in one size keeps its name, package and flavor', () => {
+    const single = size(1, '5 lb', { productName: 'Gold Whey', pageName: null, flavor: 'Vanilla' });
+    expect(PRODUCT_CARD.title(single)).toBe('Gold Whey');
+    expect(PRODUCT_CARD.size(single)).toBe('5 lb · Vanilla');
+    expect(PRODUCT_CARD.size({ ...single, size: null, flavor: null })).toBeNull();
+  });
+
+  it('does not repeat the name when the size has none of its own', () => {
+    expect(PRODUCT_CARD.size(size(1, '', { productName: 'Test Whey', size: null }))).toBeNull();
+  });
+
+  it('says how many options there are and what they cost', () => {
+    const [low, high] = [formatPrice(13.97), formatPrice(25.97)];
+    const card = size(1, '5 lb', { sizeCount: 7, lowestSizePrice: 13.97, highestSizePrice: 25.97 });
+    expect(PRODUCT_CARD.options(card)).toBe(`7 options, ${low}–${high}`);
+    // Flavors at one price.
+    expect(PRODUCT_CARD.options({ ...card, highestSizePrice: 13.97 })).toBe('7 options');
+    expect(PRODUCT_CARD.options({ ...card, sizeCount: null })).toBeNull();
+    // An older backend during a deploy, or an endpoint that isn't a list.
+    expect(PRODUCT_CARD.options(size(1, '5 lb'))).toBeNull();
   });
 });
 

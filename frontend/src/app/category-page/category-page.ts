@@ -11,6 +11,7 @@ import { CATEGORY_GUIDES, CategoryGuide } from '../core/category-guides';
 import { CATEGORY_INTROS, CATEGORY_LABELS } from '../core/category-labels';
 import { Deal } from '../core/deal.model';
 import { productHref, shouldHandleInApp } from '../core/product-link';
+import { PRODUCT_CARD } from '../core/product-sizes';
 import { DealsService } from '../core/deals.service';
 import { displayName } from '../core/display-name';
 import { TRACKED_LOW } from '../core/tracked-low';
@@ -37,6 +38,7 @@ const SEARCH_DEBOUNCE_MS = 350;
 export class CategoryPage implements OnInit {
   protected readonly displayName = displayName;
   protected readonly trackedLow = TRACKED_LOW;
+  protected readonly card = PRODUCT_CARD;
   protected readonly unitWord = PRICE_UNIT.word;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);

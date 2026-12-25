@@ -294,7 +294,10 @@ public partial class DealsQueryService(
         if (maxPrice is not null)
             query = query.Where(r => r.LatestPrice <= maxPrice);
 
-        var totalCount = await query.CountAsync(cancellationToken);
+        // From here on the list is about PRODUCTS, not sizes: one card per product, showing one of the sizes that passed
+        // the filters. Which size, in which order and why in memory: see ProductCards. This query reads only what that
+        // takes; the full rows are loaded for the cards on the page.
+        var order = ProductCards.Order(sortBy, onlyStoreDiscounted);
 
         // With a search, order by RELEVANCE first. A "magnesium" search returned
         // both "MAGNESIUM COMPLEX" (that ingredient only) and unrelated products
@@ -305,61 +308,41 @@ public partial class DealsQueryService(
         // `searchTerm`; otherwise a synonym spelling could never make an exact or
         // prefix match with the product name and the product would always land
         // in the lowest group (a bug from the first version, found in production
-        // after deploy). Priority: exact match > name starts with > name contains
-        // (each by SHORTEST/most specific name); without a search this is a no-op.
-        var relevanceOrdered = searchTerms.Length > 0
-            ? query
-                .OrderBy(r =>
-                    searchTerms.Any(t => r.Product.Name.ToLower().Replace("ı", "i") == t) ? 0
-                    : searchTerms.Any(t => r.Product.Name.ToLower().Replace("ı", "i").StartsWith(t)) ? 1
+        // after deploy). Priority: exact match > name starts with > name contains,
+        // each by the SHORTEST/most specific name.
+        var byRelevance = searchTerms.Length > 0 && !ProductCards.IsUnitPrice(order);
+        var sizes = await query
+            .OrderBy(r => r.Product.PageName ?? r.Product.Name)
+            .ThenBy(r => r.Product.Id)
+            .Select(r => new ListedSize(
+                r.Product.Id,
+                r.Product.PageProductId ?? r.Product.Id,
+                r.LatestPrice!.Value,
+                r.ReferencePrice!.Value,
+                r.LatestStoreOldPrice,
+                r.Product.InStock,
+                r.Product.Size,
+                r.Product.ServingSizeGrams,
+                r.Product.ServingsPerPackage,
+                !byRelevance ? 0
+                    : searchTerms.Any(t => (r.Product.PageName ?? r.Product.Name).ToLower().Replace("ı", "i") == t) ? 0
+                    : searchTerms.Any(t => (r.Product.PageName ?? r.Product.Name).ToLower().Replace("ı", "i").StartsWith(t)) ? 1
                     : searchTerms.Any(t => r.Product.Name.ToLower().Replace("ı", "i").Contains(t)) ? 2
-                    : 3)
-                .ThenBy(r => r.Product.Name.Length)
-            : query.OrderBy(r => 0);
-
-        // Apply the sort the shopper chose; otherwise sort by the store's declared
-        // discount in the store promotions view and by our verified discount in
-        // every other view. With a search this is always a secondary ordering
-        // coming AFTER relevance (ThenBy).
-        var orderedQuery = sortBy switch
-        {
-            "name_asc" => relevanceOrdered.ThenBy(r => r.Product.Name),
-            "name_desc" => relevanceOrdered.ThenByDescending(r => r.Product.Name),
-            "price_asc" => relevanceOrdered.ThenBy(r => r.LatestPrice).ThenBy(r => r.Product.Name),
-            "price_desc" => relevanceOrdered.ThenByDescending(r => r.LatestPrice).ThenBy(r => r.Product.Name),
-            // Order in which products were added: Id is an increasing identity,
-            // so it gives the tracking order exactly. No separate date field is
-            // needed; a product row is created only on the first scrape and
-            // later scrapes update it.
-            "newest" => relevanceOrdered.ThenByDescending(r => r.Product.Id),
-            "oldest" => relevanceOrdered.ThenBy(r => r.Product.Id),
-            _ => onlyStoreDiscounted
-                ? relevanceOrdered.ThenByDescending(r => (r.LatestStoreOldPrice!.Value - r.LatestPrice!.Value) / r.LatestStoreOldPrice.Value).ThenBy(r => r.Product.Name)
-                // The reference price can be 0 (a store listing a product at 0):
-                // unguarded, the database threw a division by zero and the WHOLE
-                // product list returned 500. Such products never count as
-                // discounted, so sinking to the end of the order is right.
-                : relevanceOrdered.ThenByDescending(r => r.ReferencePrice!.Value == 0m ? 0m : (r.ReferencePrice.Value - r.LatestPrice!.Value) / r.ReferencePrice.Value).ThenBy(r => r.Product.Name),
-        };
-
-        // DETERMINISTIC TIE-BREAKER. Rows with equal sort keys (same discount +
-        // same name, which is exactly what one product at two sellers looks like)
-        // were left to the database's order, which COULD CHANGE FROM REQUEST TO
-        // REQUEST. With paging, that means a product showing on two pages or on
-        // none.
-        //
-        // Caught while moving to the price summary: the query plan changed, the
-        // order of ties changed with it, and 3 of 22 queries differed in an
-        // old/new output comparison: the product SET was the same, only the order
-        // of ties differed. Id is unique, so the order is now always the same.
-        orderedQuery = orderedQuery.ThenBy(r => r.Product.Id);
-
-        var pageRows = await orderedQuery
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
+                    : 3,
+                byRelevance ? (r.Product.PageName ?? r.Product.Name).Length : 0))
             .ToListAsync(cancellationToken);
 
-        var items = pageRows
+        var cards = ProductCards.Fold(sizes, order);
+        var shown = cards.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        var shownIds = shown.Select(card => card.Id).ToList();
+        var rows = (await query.Where(r => shownIds.Contains(r.Product.Id)).ToListAsync(cancellationToken))
+            .ToDictionary(r => r.Product.Id);
+        var sizesOnSale = await SizesOnSaleAsync(shown.Select(card => card.PageId).ToList(), staleSince, cancellationToken);
+
+        var items = shown
+            // A scrape between the two queries can take a size out of the filters.
+            .Where(card => rows.ContainsKey(card.Id))
+            .Select(card => rows[card.Id])
             .Select(r => new DealRow(
                 r.Product, r.BrandName,
                 // DealRow expects a PriceHistory; the summary branch has no real
@@ -374,9 +357,12 @@ public partial class DealsQueryService(
                 },
                 r.ReferencePrice!.Value, r.ThirtyDayLowPrice!.Value))
             .Select(MapToDealDto)
+            .Select(deal => sizesOnSale.TryGetValue(deal.PageProductId!.Value, out var all) && all.Count > 1
+                ? deal with { SizeCount = all.Count, LowestSizePrice = all.Lowest, HighestSizePrice = all.Highest }
+                : deal)
             .ToList();
 
-        return new PagedResult<DealDto>(items, totalCount, page, pageSize);
+        return new PagedResult<DealDto>(items, cards.Count, page, pageSize);
     }
 
     // For the watchlist: loads a given set of product ids in one go, without
@@ -522,8 +508,11 @@ public partial class DealsQueryService(
         if (b1 is null || b2 is null || b1.Id == b2.Id)
             return null;
 
-        var avg1 = await GetCategoryAveragesAsync(b1.Id, cancellationToken);
-        var avg2 = await GetCategoryAveragesAsync(b2.Id, cancellationToken);
+        // Products and prices as the brand page has them: what is on sale now, a product counted once. Until 2026-12-25
+        // products a store had dropped long ago were in the numbers here (Myprotein: 892 instead of 144).
+        var staleSince = DateTimeOffset.UtcNow.Subtract(StaleThreshold);
+        var avg1 = await GetCategoryAveragesAsync(b1.Id, staleSince, cancellationToken);
+        var avg2 = await GetCategoryAveragesAsync(b2.Id, staleSince, cancellationToken);
 
         var categories = avg1.Keys.Union(avg2.Keys)
             .OrderBy(c => c)
@@ -538,48 +527,50 @@ public partial class DealsQueryService(
             })
             .ToList();
 
-        var total1 = await db.Products.CountAsync(p => p.BrandId == b1.Id, cancellationToken);
-        var total2 = await db.Products.CountAsync(p => p.BrandId == b2.Id, cancellationToken);
+        Task<int> CountAsync(int brandId) => db.Products
+            .Where(p => p.BrandId == brandId && p.LatestScrapedAt >= staleSince)
+            .Select(p => p.PageProductId ?? p.Id)
+            .Distinct()
+            .CountAsync(cancellationToken);
+        var total1 = await CountAsync(b1.Id);
+        var total2 = await CountAsync(b2.Id);
 
         return new BrandComparisonDto(b1.Name, b2.Name, total1, total2, categories);
     }
 
-    private async Task<Dictionary<string, (decimal avg, int count)>> GetCategoryAveragesAsync(int brandId, CancellationToken cancellationToken)
+    private async Task<Dictionary<string, (decimal avg, int count)>> GetCategoryAveragesAsync(
+        int brandId, DateTimeOffset staleSince, CancellationToken cancellationToken)
     {
         var rows = await (
             from p in db.Products
-            where p.BrandId == brandId && p.Category != null
+            where p.BrandId == brandId && p.Category != null && p.LatestScrapedAt >= staleSince
             select new
             {
                 Category = p.Category!,
+                PageId = p.PageProductId ?? p.Id,
                 Latest = p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).Select(ph => (decimal?)ph.Price).FirstOrDefault(),
             }).AsNoTracking().ToListAsync(cancellationToken);
 
         return rows
             .Where(r => r.Latest is not null)
             .GroupBy(r => r.Category)
-            .ToDictionary(g => g.Key, g => (g.Average(r => r.Latest!.Value), g.Count()));
+            .ToDictionary(g => g.Key, g => (g.Average(r => r.Latest!.Value), g.Select(r => r.PageId).Distinct().Count()));
     }
 
-    // For the protein calculator's "best value per serving" table. The
-    // calculation (package weight ÷ serving = servings, then price ÷ servings)
-    // needs the Size text parsed, so it can't be translated to SQL: the
-    // category's products are loaded into memory and calculated, sorted and paged
-    // there. It returns PAGE BY PAGE to the client: the first version embedded
-    // the whole category (100 products) in the SSR output and reached 451 KB.
-    // Only products whose serving size is REALLY known are listed; an assumption
-    // like "30 g = 1 serving" was never made in this project.
-    public async Task<PagedResult<DealDto>> GetBestValuePerServingAsync(
+    // For the protein calculator's "best value per serving" table: the category's list, ordered by price per serving
+    // (ProductCards), each product with its best size. Only products whose serving size is REALLY known are in it. It
+    // returns PAGE BY PAGE: the first version embedded the whole category in the SSR output and reached 451 KB.
+    //
+    // The calculation used to run over the first 500 rows of the list. The catalog outgrew that without a sign: on
+    // 2026-12-25 the US protein table ranked 90 of the 364 sizes with a known serving, from 15 of the 34 brands.
+    public Task<PagedResult<DealDto>> GetBestValuePerServingAsync(
         string category,
         string[]? brands,
         string? search,
         int page,
         int pageSize,
-        CancellationToken cancellationToken = default)
-    {
-        // Filtering (brand/search) happens in the database; only the per-serving
-        // calculation and the ordering by it remain here.
-        var all = await GetDealsAsync(
+        CancellationToken cancellationToken = default) =>
+        GetDealsAsync(
             referenceWindowDays: 30,
             brands: brands,
             categories: [category],
@@ -589,31 +580,13 @@ public partial class DealsQueryService(
             maxPrice: null,
             onlyDiscounted: false,
             onlyStoreDiscounted: false,
-            sortBy: null,
-            page: 1,
-            pageSize: 500,
+            sortBy: ProductCards.PerServing,
+            page: page,
+            pageSize: pageSize,
             cancellationToken,
             // The category is already fixed; synonym expansion made the search
             // useless here (see the parameter's own comment).
             expandSearchSynonyms: false);
-
-        var ranked = all.Items
-            .Select(deal => new { Deal = deal, Servings = CalculateServings(deal) })
-            // Less than one serving per package means inconsistent data.
-            .Where(x => x.Servings is >= 1)
-            .OrderBy(x => x.Deal.CurrentPrice / x.Servings!.Value)
-            .Select(x => x.Deal)
-            .ToList();
-
-        var totalCount = ranked.Count;
-        var items = ranked
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToList();
-
-        // TotalPages is computed by PagedResult itself.
-        return new PagedResult<DealDto>(items, totalCount, page, pageSize);
-    }
 
     // For brand x category pages: only pairs that REALLY have products. A page for
     // an empty combination (a category the brand doesn't sell) is exactly what
@@ -635,7 +608,8 @@ public partial class DealsQueryService(
                   && p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).Select(ph => ph.ScrapedAt).FirstOrDefault() >= staleSince
                   && (p.Seller == null || !brandsWithOwnStore.Contains(p.BrandId))
             group p by new { BrandName = b.Name, Category = p.Category! } into g
-            select new BrandCategoryPairDto(g.Key.BrandName, g.Key.Category, g.Count()))
+            select new BrandCategoryPairDto(
+                g.Key.BrandName, g.Key.Category, g.Select(p => p.PageProductId ?? p.Id).Distinct().Count(), g.Count()))
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
@@ -667,7 +641,7 @@ public partial class DealsQueryService(
             where b.IsActive
                   && p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).Select(ph => ph.ScrapedAt).FirstOrDefault() >= staleSince
             group p by b.Name into g
-            select new BrandProductCountDto(g.Key, g.Count()))
+            select new BrandProductCountDto(g.Key, g.Select(p => p.PageProductId ?? p.Id).Distinct().Count()))
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
@@ -685,32 +659,11 @@ public partial class DealsQueryService(
         string category,
         CancellationToken cancellationToken = default)
     {
-        var all = await GetBestValuePerServingAsync(category, null, null, 1, 500, cancellationToken);
+        var all = await GetBestValuePerServingAsync(category, null, null, 1, int.MaxValue, cancellationToken);
         return all.Items
             .Select(d => d.BrandName)
             .Distinct()
             .OrderBy(b => b)
             .ToList();
     }
-
-    // Servings per package. Two sources, in order of priority:
-    // (1) the servings count the brand declares DIRECTLY: not derived, the most
-    // reliable source;
-    // (2) package weight ÷ serving size. With neither it returns null and the
-    // product never enters the price-per-serving list.
-    public static decimal? CalculateServings(DealDto deal)
-    {
-        if (deal.ServingsPerPackage is > 0)
-            return deal.ServingsPerPackage.Value;
-
-        var packageGrams = ParsePackageGrams(deal.Size);
-        if (packageGrams is > 0 && deal.ServingSizeGrams is > 0)
-            return packageGrams.Value / deal.ServingSizeGrams.Value;
-
-        return null;
-    }
-
-    // Package weight in grams (lb/oz/kg/g). Counts such as capsules or
-    // servings have no weight, so those products stay out of per-gram lists.
-    private static decimal? ParsePackageGrams(string? size) => ProductAttributeParser.ToGrams(size);
 }

@@ -16,6 +16,7 @@ import { Coupon } from '../core/coupon.model';
 import { CouponsService } from '../core/coupons.service';
 import { Deal } from '../core/deal.model';
 import { productHref, shouldHandleInApp } from '../core/product-link';
+import { PRODUCT_CARD } from '../core/product-sizes';
 import { DealsService } from '../core/deals.service';
 import { displayName } from '../core/display-name';
 import { TRACKED_LOW } from '../core/tracked-low';
@@ -55,6 +56,7 @@ export class BrandPage implements OnInit {
 
   protected readonly displayName = displayName;
   protected readonly trackedLow = TRACKED_LOW;
+  protected readonly card = PRODUCT_CARD;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly dealsService = inject(DealsService);

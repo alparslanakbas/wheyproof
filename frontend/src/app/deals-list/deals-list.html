@@ -98,8 +98,9 @@
 
           <a [href]="productHref(hero)" (click)="onProductClick($event, hero)" class="pa-hero-info block text-left">
             <span class="inline-flex rounded-full bg-[#6556e8]/20 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#b9b0ff]">Today's top deal</span>
-            <h2 class="mt-2 line-clamp-2 text-[16px] font-semibold leading-tight text-white">{{ displayName(hero.productName) }}</h2>
-            <p class="mt-1 text-xs text-[#9ea4c0]">{{ hero.brandName }}{{ hero.size ? ' · ' + hero.size : '' }}{{ hero.flavor ? ' · ' + hero.flavor : '' }}</p>
+            <h2 class="mt-2 line-clamp-2 text-[16px] font-semibold leading-tight text-white">{{ card.title(hero) }}</h2>
+            <p class="mt-1 text-xs text-[#9ea4c0]">{{ hero.brandName }}{{ card.size(hero) ? ' · ' + card.size(hero) : '' }}</p>
+            @if (card.options(hero); as options) { <p class="mt-1 text-xs text-[#9ea4c0]">{{ options }}</p> }
             <p class="mt-3 inline-flex items-center gap-1.5 text-xs text-[#d7daea]"><i class="ph-fill ph-seal-check text-[17px] text-[#9b8cff]" aria-hidden="true"></i>Checked against price history</p>
           </a>
 
@@ -266,8 +267,9 @@
                   <span class="pa-outofstock-badge">Out of stock</span>
                 }
                 <a [href]="productHref(deal)" (click)="onProductClick($event, deal)" class="mt-2 block w-full text-left">
-                  <h2 [title]="displayName(deal.productName)" class="line-clamp-2 text-[16px] font-semibold leading-tight tracking-[-0.012em]">{{ displayName(deal.productName) }}</h2>
-                  <p class="mt-1 text-xs text-[var(--noc-neutral-500)]">{{ deal.brandName }}{{ deal.size ? ' · ' + deal.size : '' }}{{ deal.flavor ? ' · ' + deal.flavor : '' }}{{ deal.seller ? ' · sold by ' + deal.seller : '' }}</p>
+                  <h2 [title]="displayName(deal.productName)" class="line-clamp-2 text-[16px] font-semibold leading-tight tracking-[-0.012em]">{{ card.title(deal) }}</h2>
+                  <p class="mt-1 wrap-anywhere text-xs text-[var(--noc-neutral-500)]">{{ deal.brandName }}{{ card.size(deal) ? ' · ' + card.size(deal) : '' }}{{ deal.seller ? ' · sold by ' + deal.seller : '' }}</p>
+                  @if (card.options(deal); as options) { <p class="mt-1 text-xs text-[var(--noc-neutral-500)]">{{ options }}</p> }
                 </a>
                 <div class="pa-product-meta mt-3 flex flex-wrap items-center gap-3 text-xs text-[var(--noc-neutral-500)]">
                   <span class="inline-flex items-center gap-1"><i class="ph-fill ph-seal-check text-[15px] text-[var(--noc-accent)]" aria-hidden="true"></i>Price history tracked</span>
@@ -296,7 +298,7 @@
               </div>
 
               <div class="pa-product-store flex flex-col items-stretch gap-2 border-[var(--noc-divider)] sm:border-l sm:pl-5">
-                <div class="text-center text-sm font-bold">{{ deal.seller ?? deal.brandName }}</div>
+                <div class="truncate text-center text-sm font-bold" [title]="deal.seller ?? deal.brandName">{{ deal.seller ?? deal.brandName }}</div>
                 <div class="text-center text-[11px] text-[var(--noc-neutral-500)]">{{ deal.seller ? 'Retailer' : 'Official brand store' }}</div>
                 <a [href]="goToStoreUrl(deal)" (click)="trackStoreClick(deal.productId)" target="_blank" rel="nofollow sponsored noopener" class="pa-primary-button h-11 px-4 text-sm">Go to store<i class="ph ph-arrow-square-out ml-2 text-base" aria-hidden="true"></i></a>
                 <button type="button" class="pa-secondary-button h-9 gap-2 text-xs" [disabled]="comparison.isFull() && !comparison.isSelected(deal.productId)" (click)="comparison.toggle(deal)"><i [class]="comparison.isSelected(deal.productId) ? 'ph-fill ph-check-circle' : 'ph ph-scales'" aria-hidden="true"></i>{{ comparison.isSelected(deal.productId) ? 'Added' : 'Compare' }}</button>

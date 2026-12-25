@@ -130,6 +130,7 @@ interface BrandCategoryPair {
   brandName: string;
   category: string;
   productCount: number;
+  sizeCount?: number;
 }
 
 // A brand × category page enters the sitemap only with enough products. A

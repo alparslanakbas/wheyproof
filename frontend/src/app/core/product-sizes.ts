@@ -1,8 +1,10 @@
 import { Location } from '@angular/common';
 
 import { Deal } from './deal.model';
+import { displayName } from './display-name';
 import { formatPrice } from './market';
 import { packageGrams } from './package-size';
+import { ProductLinkSource, productPageName } from './product-link';
 import { PRICE_UNIT, unitPrice } from './unit-price';
 import { pricePerServing } from './value-metrics';
 
@@ -35,12 +37,39 @@ export function sizeToShow(page: Deal, namedId: number | null): Deal {
   );
 }
 
+/** A product on a card. The season page's answer doesn't have the optional part. */
+type CardProduct = ProductLinkSource &
+  Partial<Pick<Deal, 'size' | 'flavor' | 'sizeCount' | 'lowestSizePrice' | 'highestSizePrice'>>;
+
 /** What tells a size apart: its name without the product's ("Whey - 5 lb" is "5 lb"). */
-export function sizeLabel(size: Deal): string {
+export function sizeLabel(size: CardProduct): string {
   const prefix = `${size.pageName} - `;
   if (size.pageName && size.productName.startsWith(prefix)) return size.productName.slice(prefix.length);
   return size.size ?? size.productName;
 }
+
+/** A list has one card per product, so the card's title leaves the size out. */
+function cardTitle(deal: CardProduct): string {
+  return displayName(productPageName(deal));
+}
+
+/** The size on the card, which is the one its price belongs to. Null when there is nothing to add to the title. */
+function cardSize(deal: CardProduct): string | null {
+  if (!deal.pageName) return [deal.size, deal.flavor].filter(Boolean).join(' · ') || null;
+  const label = sizeLabel(deal);
+  return label === deal.pageName ? null : label;
+}
+
+/** "7 options, $13.97–$25.97": the card stands for that many. Null for a product on sale in one size. */
+function cardOptions(deal: CardProduct): string | null {
+  const { sizeCount, lowestSizePrice, highestSizePrice } = deal;
+  if (!sizeCount || lowestSizePrice == null || highestSizePrice == null) return null;
+  const [lowest, highest] = [formatPrice(lowestSizePrice), formatPrice(highestSizePrice)];
+  return `${sizeCount} options${lowest === highest ? '' : `, ${lowest}–${highest}`}`;
+}
+
+/** The three in one field, so a component exposes them to its template with a single line (like TRACKED_LOW). */
+export const PRODUCT_CARD = { title: cardTitle, size: cardSize, options: cardOptions };
 
 /** "size" only when every one has its own package size. Flavors, strengths and bundles are options. */
 export function sizeWord(sizes: Deal[]): 'size' | 'option' {

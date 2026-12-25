@@ -263,10 +263,13 @@
                 <span class="text-[var(--noc-neutral-500)] normal-case tracking-normal">{{ lastCheckedText(deal) }}</span>
               </div>
 
-              <h3 class="min-h-[38px]"><a [href]="productHref(deal)" (click)="onProductClick($event, deal)" [title]="displayName(deal.productName)" class="line-clamp-2 text-[15px] font-medium leading-[1.28] hover:text-[var(--noc-accent)]">{{ displayName(deal.productName) }}</a></h3>
+              <h3 class="min-h-[38px]"><a [href]="productHref(deal)" (click)="onProductClick($event, deal)" [title]="displayName(deal.productName)" class="line-clamp-2 text-[15px] font-medium leading-[1.28] hover:text-[var(--noc-accent)]">{{ card.title(deal) }}</a></h3>
 
-              @if (deal.size || deal.flavor) {
-                <span class="text-xs text-[var(--noc-neutral-500)]">{{ deal.size }}{{ deal.size && deal.flavor ? ' · ' : '' }}{{ deal.flavor }}</span>
+              @if (card.size(deal); as size) {
+                <span class="text-xs text-[var(--noc-neutral-500)]">{{ size }}</span>
+              }
+              @if (card.options(deal); as options) {
+                <span class="text-xs text-[var(--noc-neutral-500)]">{{ options }}</span>
               }
 
               @if (deal.inStock === false) {
@@ -275,8 +278,9 @@
 
               <app-product-card-sparkline [points]="sparklineFor(deal.productId)" />
 
-              <div class="mt-auto flex items-end justify-between gap-2 pt-1">
-                <div class="flex items-baseline gap-1.5">
+              <!-- Both rows wrap: on a phone a long pair of prices pushed the serving price out of the card. -->
+              <div class="mt-auto flex flex-wrap items-end justify-between gap-x-2 pt-1">
+                <div class="flex flex-wrap items-baseline gap-x-1.5">
                   <span class="text-[25px] font-medium tracking-[-0.025em]">{{ deal.currentPrice | price }}</span>
                   @if (deal.discountPercent > 0) {
                     <span class="text-xs text-[var(--noc-neutral-500)] line-through">{{ deal.referencePrice | price }}</span>
@@ -285,8 +289,8 @@
                   }
                 </div>
                 @if (perServing(deal); as servingPrice) {
-                  <div class="text-right">
-                    <div class="text-[15px] font-medium text-[var(--noc-accent-300)]">{{ servingPrice | price }}</div>
+                  <div class="ml-auto text-right">
+                    <div class="text-[15px] font-medium text-[var(--noc-accent)]">{{ servingPrice | price }}</div>
                     <div class="text-[10px] text-[var(--noc-neutral-500)]">/ serving</div>
                   </div>
                 }
