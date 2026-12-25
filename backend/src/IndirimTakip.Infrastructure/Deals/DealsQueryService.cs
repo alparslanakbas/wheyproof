@@ -434,6 +434,8 @@ public partial class DealsQueryService(
                 // Frozen records are hidden here too: featuring a product that is no
                 // longer tracked would be misleading.
                 && p.LatestScrapedAt >= staleSince
+                // The strip is a recommendation: what is sold out isn't one, and a size of it that is on sale takes its place.
+                && p.InStock != false
                 && p.LatestPrice != null && p.ReferencePrice30 != null && p.LowestPrice30 != null
             // Ties below (two sizes at one price, two products with as many reviews) keep this order.
             orderby p.Id

@@ -67,6 +67,29 @@ public partial class DealsListDatabaseTests
         });
     }
 
+    // One review count means the sizes of one product: when the cheapest is sold out, one that is on sale stands for it.
+    [DatabaseFact]
+    public async Task The_popular_strip_has_nothing_that_is_sold_out()
+    {
+        static Product Rated(Product product, int reviews)
+        {
+            (product.RatingValue, product.RatingCount) = (4.9m, reviews);
+            return product;
+        }
+
+        var first = new Brand { Name = "Strip First", BaseUrl = "https://own.example" };
+        var second = new Brand { Name = "Strip Second", BaseUrl = "https://own.example" };
+        await WithOwnProducts(
+        [
+            Rated(Own(first, "Strip First 1 lb", 10m, inStock: false), 9000),
+            Rated(Own(first, "Strip First 5 lb", 30m), 9000),
+            Rated(Own(second, "Strip Second Gone", 10m, inStock: false), 8000),
+            Rated(Own(second, "Strip Second Unknown", 10m, inStock: null), 7000),
+        ], async db =>
+            Assert.Equal(["Strip First 5 lb", "Strip Second Unknown"],
+                (await Service(db).GetPreferredProductsAsync(2)).Select(d => d.ProductName)));
+    }
+
     [DatabaseFact]
     public async Task A_drop_under_one_percent_is_no_discount()
     {
