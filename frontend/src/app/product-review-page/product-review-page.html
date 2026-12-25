@@ -261,10 +261,10 @@
         </div>
       } @else {
         <!-- Neither a per-serving nor a price comparison is possible (no
-             category, or no other product in it): an honest note instead of
+             category, or no other brand in it): an honest note instead of
              silently dropping the section. -->
         <p class="mt-[45px] text-sm text-[var(--noc-neutral-500)]">
-          We don't track other products in this category to compare against.
+          We don't track a similar product from another brand to compare this one with.
         </p>
       }
 
@@ -272,6 +272,9 @@
            subjective "better" verdict. -->
       @if (closestAlternatives().length > 0) {
         <h2 class="mt-[45px] text-[20px] font-medium">Closest Alternatives by Price</h2>
+        <p class="mt-1 text-sm text-[var(--noc-neutral-300)]">
+          The nearest prices from other brands in {{ categoryLabel(d.category) }}, one product per brand.
+        </p>
         <div class="mt-3 grid gap-3 sm:grid-cols-2">
           @for (item of closestAlternatives(); track item.productId) {
             <div class="flex items-center gap-3 rounded-[14px] bg-[var(--noc-card)] p-4 shadow-[var(--noc-shadow-sm)]">

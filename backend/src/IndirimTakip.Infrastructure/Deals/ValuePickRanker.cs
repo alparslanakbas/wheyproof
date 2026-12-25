@@ -101,6 +101,10 @@ public static partial class ValuePickRanker
         && Rules.GetValueOrDefault(category)?.OtherProduct is { } otherProduct
         && otherProduct.IsMatch(DealsQueryService.NormalizeSearchText(productName));
 
+    /// <summary>Several products sold as one: "... Bundle", "... Stack", "Protein + Creatine".</summary>
+    public static bool IsBundle(string productName) =>
+        BundleRegex().IsMatch(DealsQueryService.NormalizeSearchText(productName));
+
     public static ValuePickRanking Rank(
         IEnumerable<ValuePickCandidate> candidates, string category, string? type, int count)
     {

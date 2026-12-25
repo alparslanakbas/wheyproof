@@ -76,6 +76,12 @@ export class DealsService {
     return this.http.get<Deal>(`${API_BASE_URL}/api/products/${id}`);
   }
 
+  // The review page's alternatives: the products closest in price from other
+  // brands in the same category, closest first. The server picks them.
+  getAlternatives(id: number): Observable<Deal[]> {
+    return this.http.get<Deal[]>(`${API_BASE_URL}/api/products/${id}/alternatives`);
+  }
+
   // The home page's live scan strip, once per page load.
   getStats(): Observable<HomepageStats> {
     return this.http.get<HomepageStats>(`${API_BASE_URL}/api/stats`);

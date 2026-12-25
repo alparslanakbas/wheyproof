@@ -38,7 +38,6 @@ import { showNotFound } from '../core/not-found-navigation';
 
 const CHART = { width: 640, height: 160, paddingY: 16 };
 const HISTORY_DAYS = 30;
-const SIMILAR_PRODUCTS_LIMIT = 4;
 const BEST_VALUE_LIMIT = 3;
 const CLOSEST_ALTERNATIVES_LIMIT = 2;
 
@@ -109,7 +108,10 @@ export class ProductReviewPage implements OnInit {
   protected readonly loadingHistory = signal(false);
   private readonly historyRequest = new LatestRequest();
   protected readonly categoryStats = signal<CategoryPriceStats | null>(null);
-  protected readonly similarProducts = signal<Deal[]>([]);
+  // The products closest in price to the size on screen, closest first: same
+  // category, other brands, one per brand (GetAlternativesAsync in the backend).
+  private readonly alternatives = signal<Deal[]>([]);
+  private readonly alternativesRequest = new LatestRequest();
   // "Best value per serving in this category": /api/best-value-per-serving
   // already returns items sorted by price per serving (the same endpoint as
   // the calculator); the current product is removed and the top 3 kept. It
@@ -150,7 +152,10 @@ export class ProductReviewPage implements OnInit {
   constructor() {
     effect(() => {
       const deal = this.deal();
-      if (deal) untracked(() => this.loadHistory(deal.productId));
+      if (deal) untracked(() => {
+        this.loadHistory(deal.productId);
+        this.loadAlternatives(deal.productId);
+      });
     });
 
     // After the first render, like deals-list.ts: the server never sees the
@@ -230,22 +235,22 @@ export class ProductReviewPage implements OnInit {
     });
   }
 
+  private loadAlternatives(productId: number): void {
+    const alternatives = this.dealsService.getAlternatives(productId).pipe(catchError(() => of([] as Deal[])));
+    this.alternativesRequest.run(alternatives, { next: (deals) => this.alternatives.set(deals) });
+  }
+
   private loadCategory(page: Deal): void {
     this.bestValueInCategory.set([]);
     if (!page.category) return;
 
-    // Both lists have one card per product, and this product's own may be among
-    // them: ask for one more and leave it out.
-    const others = (items: Deal[]) => items.filter((d) => productPageId(d) !== productPageId(page));
-
     this.dealsService.getCategoryPriceStats(page.category).subscribe((stats) => this.categoryStats.set(stats));
     this.dealsService
-      .getAllProducts({ categories: [page.category], pageSize: SIMILAR_PRODUCTS_LIMIT + 1 })
-      .subscribe((result) => this.similarProducts.set(others(result.items).slice(0, SIMILAR_PRODUCTS_LIMIT)));
-    this.dealsService
+      // This product may be among them: ask for one more and leave it out.
       .getBestValuePerServing({ category: page.category, pageSize: BEST_VALUE_LIMIT + 1 })
       .subscribe({
-        next: (result) => this.bestValueInCategory.set(others(result.items).slice(0, BEST_VALUE_LIMIT)),
+        next: (result) => this.bestValueInCategory.set(
+          result.items.filter((d) => productPageId(d) !== productPageId(page)).slice(0, BEST_VALUE_LIMIT)),
         // With no serving data in the category the endpoint can return
         // 404; the section then stays hidden and the main content is
         // unaffected.
@@ -276,21 +281,14 @@ export class ProductReviewPage implements OnInit {
 
   // When the per-serving table (bestValueInCategory) is empty (no category,
   // or no product in it with serving data), show at least a PRICE comparison
-  // rather than a thin page. similarProducts is fetched by category without
-  // requiring serving data; here it is sorted by price and the top 3 kept.
+  // rather than a thin page.
   protected readonly priceFallbackProducts = computed(() =>
-    [...this.similarProducts()].sort((a, b) => a.currentPrice - b.currentPrice).slice(0, 3),
+    [...this.alternatives()].sort((a, b) => a.currentPrice - b.currentPrice),
   );
 
-  // Products in the same category CLOSEST IN PRICE to this one: a purely
-  // numeric closeness, not a subjective "similar product" judgment.
-  protected readonly closestAlternatives = computed(() => {
-    const current = this.deal();
-    if (!current) return [];
-    return [...this.similarProducts()]
-      .sort((a, b) => Math.abs(a.currentPrice - current.currentPrice) - Math.abs(b.currentPrice - current.currentPrice))
-      .slice(0, CLOSEST_ALTERNATIVES_LIMIT);
-  });
+  // CLOSEST IN PRICE: a purely numeric closeness, not a subjective "similar
+  // product" judgment.
+  protected readonly closestAlternatives = computed(() => this.alternatives().slice(0, CLOSEST_ALTERNATIVES_LIMIT));
 
   // An alternative's difference from this product in one honest sentence:
   // only measurable differences (price, discount, price per serving), never

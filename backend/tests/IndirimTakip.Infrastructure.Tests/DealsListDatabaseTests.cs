@@ -208,10 +208,42 @@ public sealed class DealsListDatabase : IAsyncLifetime
         Add(staleStore, "Stale Store Electrolyte A", "electrolytes", "bodybuilding.com", 40m);
         Add(staleStore, "Stale Store Electrolyte B", "electrolytes", "bodybuilding.com", 45m);
 
+        // The closest alternatives by price. Their own category, and a brand each: the page shows one product per brand.
+        Product Alternative(string brand, string name, decimal price, bool? inStock = null)
+        {
+            var owner = db.Brands.Local.FirstOrDefault(b => b.Name == brand)
+                ?? db.Brands.Add(new Brand { Name = brand, BaseUrl = $"https://{brand.ToLowerInvariant()}.example" }).Entity;
+            var product = Add(owner, name, "hydration", null, price);
+            product.InStock = inStock;
+            return product;
+        }
+        Alternative("Near", "Near Electrolyte", 30m);
+        Alternative("Near", "Near Electrolyte Berry", 30m);              // the same brand
+        Alternative("Second", "Second Salts", 31m);
+        Alternative("Second", "Second Salts Lemon", 30.50m);             // the closer one of its brand
+        Alternative("Third", "Third Sea Drink", 28m, inStock: true);
+        Alternative("Fourth", "Fourth Far Drink", 50m);
+        Alternative("Fifth", "Fifth Farther Drink", 60m);
+        Alternative("Soldout", "Soldout Drink", 30m, inStock: false);
+        Alternative("Other", "Other Clear Whey Hydrate", 30.10m);        // sits in the category, is something else
+        Alternative("Other", "Other Electrolyte Bundle", 29.90m);        // several products sold as one
+
+        // The "popular with shoppers" strip.
+        void Rate(Product product, decimal value, int count) => (product.RatingValue, product.RatingCount) = (value, count);
+        var rated = new Brand { Name = "Rated Brand", BaseUrl = "https://rated.example" };
+        var ratedToo = new Brand { Name = "Rated Too", BaseUrl = "https://ratedtoo.example" };
+        // Two sizes with the brand's one review pool: the cheaper one stands for both.
+        Rate(Add(rated, "Rated Greens 60", "greens", null, 60m), 4.5m, 500);
+        Rate(Add(rated, "Rated Greens 30", "greens", null, 35m), 4.5m, 500);
+        Rate(Add(rated, "Rated Greens Bar", "greens", null, 20m), 4.8m, 100);
+        Rate(Add(rated, "Rated Below Four", "greens", null, 10m), 3.9m, 900);
+        Rate(Add(ratedToo, "Rated Too Greens", "greens", null, Week(25m, 20m)), 4.9m, 300);
+
         VisibleProducts = n;
         // wheys, D3, Gold Standards, magnesium, short gap drop; the four low-brand products; of the rise brand the
-        // half return, the one that became usual, the one that got cheaper, the old sale and the running sale
-        DiscountedProducts = 8 + 1 + 8 + 1 + 1 + 4 + 5;
+        // half return, the one that became usual, the one that got cheaper, the old sale and the running sale; one of
+        // the rated products
+        DiscountedProducts = 8 + 1 + 8 + 1 + 1 + 4 + 5 + 1;
 
         // Products that must NOT show.
         var stale = Add(naked, "Stale Product", "protein-powder", null, 99m);
@@ -223,6 +255,11 @@ public sealed class DealsListDatabase : IAsyncLifetime
         var staleOwn = Add(staleStore, "Stale Store Own Electrolyte", "electrolytes", null, 50m);
         foreach (var p in staleOwn.PriceHistories)
             p.ScrapedAt = now.AddDays(-30);
+        Add(hiddenBrand, "Hidden Brand Drink", "hydration", null, 30m);
+        Alternative("Gone", "Gone Drink", 30m).PriceHistories.Single().ScrapedAt = now.AddDays(-5);
+        var ratedGone = Add(rated, "Rated Gone", "greens", null, 5m);
+        Rate(ratedGone, 5m, 1000);
+        ratedGone.PriceHistories.Single().ScrapedAt = now.AddDays(-5);
 
         await db.SaveChangesAsync();
     }
@@ -462,6 +499,47 @@ public class DealsListDatabaseTests(DealsListDatabase data) : IClassFixture<Deal
         var catalog = new CatalogStatsQueryService(db);
         Assert.Equal(data.DiscountedProducts, (await catalog.GetHomepageStatsAsync()).DiscountCount);
         Assert.Equal(8 + 1 + 1, (await catalog.GetBrandStatsAsync("Naked Nutrition")).DiscountCount); // wheys, D3, short gap drop (not the returned one)
+    }
+
+    // The review page chose its "closest alternatives by price" among the first four products of the category's list:
+    // half of them were more than 40% away in price (2026-12-25).
+    [DatabaseFact]
+    public async Task The_closest_alternatives_are_one_per_other_brand_nearest_price_first()
+    {
+        await using var db = data.Context();
+        var service = Service(db);
+
+        async Task<IEnumerable<string>> Alternatives(string name)
+        {
+            var id = await db.Products.Where(p => p.Name == name).Select(p => p.Id).SingleAsync();
+            return (await service.GetAlternativesAsync(id)).Select(d => d.ProductName);
+        }
+
+        // Not the same brand, the sold out, the stale, the hidden brand's, the whey or the bundle, all at a nearer price.
+        Assert.Equal(["Second Salts Lemon", "Third Sea Drink", "Fourth Far Drink"], await Alternatives("Near Electrolyte"));
+        // What only sits in the category has too few of its own kind to be close in price: it is compared with all of it.
+        Assert.Equal(["Near Electrolyte", "Second Salts Lemon", "Third Sea Drink"], await Alternatives("Other Clear Whey Hydrate"));
+
+        Assert.Empty(await Alternatives("Vivo Life Perform")); // no category
+        Assert.Empty(await service.GetAlternativesAsync(999_999));
+    }
+
+    // Its prices moved from the price history to the summary columns (2026-12-25): the home page waited 3.5 s for it.
+    [DatabaseFact]
+    public async Task The_popular_strip_takes_the_brands_in_turn_with_the_price_the_lists_show()
+    {
+        await using var db = data.Context();
+        var service = Service(db);
+
+        var popular = await service.GetPreferredProductsAsync(10);
+
+        // By number of reviews, a product per brand in each round; not the stale one or the one rated below four.
+        Assert.Equal(["Rated Greens 30", "Rated Too Greens", "Rated Greens Bar"], popular.Select(d => d.ProductName));
+        Assert.Equal(["Rated Greens 30", "Rated Too Greens"], (await service.GetPreferredProductsAsync(2)).Select(d => d.ProductName));
+        Assert.Equal((20m, 25m, 20m), (popular[1].CurrentPrice, popular[1].ReferencePrice, popular[1].DiscountPercent));
+
+        var listed = (await Get(service, null, null, null, false, 1, 100)).Items.ToDictionary(d => d.ProductId);
+        Assert.All(popular, d => Assert.Equal(listed[d.ProductId] with { SizeCount = null }, d));
     }
 
     // The "lowest since" badge (2026-10-20, ported from the Turkish site). The price summary writes the tracking

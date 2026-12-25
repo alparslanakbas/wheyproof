@@ -226,6 +226,13 @@ internal static class DealsEndpoints
             return result is null ? Results.NotFound() : Results.Ok(result);
         }).CacheOutput(cachePolicy);
 
+        // The review page's "closest alternatives by price" (see GetAlternativesAsync).
+        app.MapGet("/api/products/{id:int}/alternatives", async (int id, DealsQueryService deals, CancellationToken ct) =>
+        {
+            var result = await deals.GetAlternativesAsync(id, ct);
+            return Results.Ok(result.Select(ForShowcase).ToList());
+        }).CacheOutput(cachePolicy);
+
         // Data for sitemap.xml. The XML itself is built in the frontend's SSR
         // server (it knows its own domain); this only returns the raw entries.
         app.MapGet("/api/products/sitemap", async (CatalogStatsQueryService catalog, CancellationToken ct) =>
@@ -236,7 +243,7 @@ internal static class DealsEndpoints
     }
 
     /// <summary>
-    /// Empties the two heavy fields the showcase card never reads: the maker's
+    /// Empties the two heavy fields a product card never reads: the maker's
     /// description and the nutrition table.
     /// </summary>
     /// <remarks>

@@ -165,6 +165,7 @@ public class PublicDataCacheTests
             "/api/products/sitemap -> ",
             "/api/products/sparklines -> ids,days",
             "/api/products/{id:int} -> ",
+            "/api/products/{id:int}/alternatives -> ",
             "/api/products/{id:int}/price-history -> days",
             "/api/stats -> ",
             $"/api/store-deals -> {list}",
