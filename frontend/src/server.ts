@@ -19,6 +19,7 @@ import {
 import { CURRENT_EDITION, listedEditions } from './app/core/editions';
 import { isGonePath } from './app/core/gone-paths';
 import { isHealthPageIndexed } from './app/core/health-pages';
+import { movedBrandPath } from './app/core/moved-brand';
 import { withoutListPage } from './app/core/product-page-copy';
 import { BASE_PATH } from './app/core/site-path';
 import { slugify } from './app/core/slugify';
@@ -512,6 +513,15 @@ app.use((req, res, next) => {
       if (original !== null) {
         await response.body?.cancel();
         res.redirect(301, original);
+        return;
+      }
+
+      // A brand merged with another record (core/moved-brand.ts), once it has no page of its own.
+      const moved = response.status === 404 ? movedBrandPath(req.path, BASE_PATH) : null;
+      if (moved !== null) {
+        await response.body?.cancel();
+        const query = req.originalUrl.indexOf('?');
+        res.redirect(301, query < 0 ? moved : moved + req.originalUrl.slice(query));
         return;
       }
 
