@@ -29,6 +29,7 @@ public class BrandNameNormalizerTests
     [InlineData("VMI", "VMI SPORTS")]
     [InlineData("Nutrex Research", "Nutrex Research, Inc.")]
     [InlineData("Grenade USA", "Grenade")]
+    [InlineData("ALLMAX NUTRITION", "AllMax")]
     public void Known_aliases_map_to_the_canonical_name(string raw, string expected)
     {
         Assert.Equal(expected, BrandNameNormalizer.Normalize(raw));

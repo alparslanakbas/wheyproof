@@ -634,7 +634,13 @@ public sealed partial class ShopifyStoreScraper(
     //   bottles match;
     // - "cup" is food ("PB Cup Nut Butter") and "cooler" can be a flavor name;
     // - "tumbler" is left out: Transparent Labs bundles a real tub with one.
-    [GeneratedRegex(@"\b((t-?)?shirts?|button\s*downs?|tees?|tank\s*tops?|tanks?|hoodies?|crewnecks?|sweatshirts?|sweatpants|joggers?|shorts|socks|hats?|beanies?|snapbacks?|(baseball|dad|swim)\s*caps?|headbands?|jackets?|leggings|sports?\s*bras?|apparel|towels?|backpacks?|duff(el|le)s?|gym\s*bags?|mystery\s*(bottles?|box(es)?|bags?)|cooler\s*bags?|retro\s*cooler|totes?|stickers?|posters?|keychains?|lockbox(es)?|scarf|scarves|watch(es)?|(exercise|resistance)\s*bands?|(weight)?lifting\s*belts?|gift\s*cards?|shipping\s*protection|free\s*shipping|shakers?|(blender|water|sport|squeeze|trimr|classic)\s*bottles?|jugs?|mugs?|(metal|enamel)\s*cups?|crunchcup|pill\s*(cases?|organizers?)|funnels?|lanyards?|empty\s*capsules|pantry|drinkware)\b",
+    //
+    // 2026-12-25: 31 more leaks, found by reading the names without a category:
+    // recipe books and an e-book (one was listed as a protein powder), face creams,
+    // a milk frother, an ice roller and Nutricost's pet line, chews for dogs among
+    // the joint support for people. "Pets" only in the plural: PET is a plastic.
+    // Checked against every name in both databases, nothing else matches.
+    [GeneratedRegex(@"\b((t-?)?shirts?|button\s*downs?|tees?|tank\s*tops?|tanks?|hoodies?|crewnecks?|sweatshirts?|sweatpants|joggers?|shorts|socks|hats?|beanies?|snapbacks?|(baseball|dad|swim)\s*caps?|headbands?|jackets?|leggings|sports?\s*bras?|apparel|towels?|backpacks?|duff(el|le)s?|gym\s*bags?|mystery\s*(bottles?|box(es)?|bags?)|cooler\s*bags?|retro\s*cooler|totes?|stickers?|posters?|keychains?|lockbox(es)?|scarf|scarves|watch(es)?|(exercise|resistance)\s*bands?|(weight)?lifting\s*belts?|gift\s*cards?|shipping\s*protection|free\s*shipping|shakers?|(blender|water|sport|squeeze|trimr|classic|green)\s*bottles?|jugs?|mugs?|(metal|enamel)\s*cups?|crunchcup|pill\s*(cases?|organizers?)|funnels?|lanyards?|empty\s*capsules|pantry|drinkware|e-?books?|recipe\s*books?|cook\s*books?|meal\s*plans?|face\s*(creams?|serums?)|frothers?|hair\s*wraps?|ice\s*rollers?|hot/cold\s*pads?|premium\s*caps?|mystery\s*items?|pets)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex ApparelOrMerchRegex();
 }

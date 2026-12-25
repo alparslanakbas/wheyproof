@@ -153,6 +153,8 @@ public static class BrandNameNormalizer
         ["Hi-Tech Pharmaceuticals"] = "Hi-Tech Pharma",
         ["Grenade USA"] = "Grenade",
         ["David"] = "David Bar",
+        // "HTP Precision Hydrolyzed Whey Protein" is Hi-Tech's Precision Protein.
+        ["High-Tech Pharma"] = "Hi-Tech Pharma",
 
         // US: A1 Supplements' brand labels (2026-11-24) for brands new to the catalog
         // that the store writes in several ways. NOW's own site spells it "NOW Foods"
@@ -163,6 +165,8 @@ public static class BrandNameNormalizer
         ["Now Sports"] = "NOW Foods",
         ["Now Solutions"] = "NOW Foods",
         ["Rich Piana 5% Nutrition"] = "5% Nutrition",
+        // Its CLA had a brand page of its own next to the BCAAs of "AllMax" (2026-12-25).
+        ["AllMax Nutrition"] = "AllMax",
         };
 
     /// <summary>

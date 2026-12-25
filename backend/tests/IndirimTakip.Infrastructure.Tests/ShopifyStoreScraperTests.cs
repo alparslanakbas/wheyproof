@@ -254,6 +254,16 @@ public class ShopifyStoreScraperTests
     [InlineData("Mystery Bottle ($39 value)", "")]
     [InlineData("Bounce Classic Logo", "T-Shirt")]
     [InlineData("Ultimate Paleo Protein, Vanilla (Wholesale)", "Wholesale")]
+    // Leaks found among the names without a category (2026-12-25).
+    [InlineData("Protein Powder Recipe Book", "")]
+    [InlineData("Fall Meal Plan: Hardcover", "")]
+    [InlineData("Endurance eBook", "")]
+    [InlineData("Codeage Maison Rouge NAD+ Face Cream Refill", "")]
+    [InlineData("Nutricost Frother", "")]
+    [InlineData("Nutricost Pets Hip & Joint Support [60 Chews] [Beef]", "")]
+    [InlineData("Nutricost So Fresh and So Green Bottle", "")]
+    [InlineData("Grenade Premium Cap", "")]
+    [InlineData("Mystery Item", "")]
     public void Non_supplements_are_dropped(string title, string type)
     {
         var p = Product(title, type, ["Title"], (30, "Default Title", null, 25m, true));
@@ -306,6 +316,9 @@ public class ShopifyStoreScraperTests
     [InlineData("Tongkat Ali - 3 Bottle Value Pack")]
     [InlineData("Chocolate PB Cup Nut Butter (28 ounce)")]
     [InlineData("Hydrate Cherry Watermelon - TL x Diana Conforti - 40sv Tub & Signature Tumbler")]
+    [InlineData("C4 Sport® Pre-Workout x Black Cat®")]
+    [InlineData("Hair, Skin & Nails")]
+    [InlineData("Green Tea Extract 1 Bottle")]
     public void Supplements_with_merch_words_are_kept(string title)
     {
         var p = Product(title, "", ["Title"], (31, "Default Title", null, 25m, true));
