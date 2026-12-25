@@ -139,6 +139,23 @@ public class ProductCardsTests
         Assert.Equal([2, 4, 3, 1], Shown(ListOrder.PriceAscending, sizes));
     }
 
+    // REGRESSION (2026-12-25): the creatine table counted every gram of a whey with creatine as creatine.
+    [Fact]
+    public void The_price_per_gram_ranks_what_the_category_says_and_a_box_with_all_its_pieces()
+    {
+        ListedSize[] sizes =
+        [
+            Size(1, page: 1, price: 21.99m, size: "500 g",
+                category: "creatine", name: "Warrior Whey Protein Plus Creatine | 500g Tubs | 20 Servings"),
+            Size(2, page: 2, price: 13.99m, size: "30 x 5.7 g",
+                category: "creatine", name: "Impact Creatine Sachets - 30 x 5.7g"),
+            Size(3, page: 3, price: 22.99m, size: "250 g",
+                category: "creatine", name: "Creatine HCL - 250g"),
+        ];
+
+        Assert.Equal([2, 3], Shown(ListOrder.PricePerGram, sizes));
+    }
+
     [Fact]
     public void A_list_without_a_chosen_order_shows_the_biggest_drop_first()
     {

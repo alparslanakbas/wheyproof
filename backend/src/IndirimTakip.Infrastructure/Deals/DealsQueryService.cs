@@ -311,7 +311,7 @@ public partial class DealsQueryService(
         // after deploy). Priority: exact match > name starts with > name contains,
         // each by the SHORTEST/most specific name.
         var byRelevance = searchTerms.Length > 0 && ProductCards.IsDefault(order);
-        var byServing = order == ListOrder.PricePerServing;
+        var byValue = order is ListOrder.PricePerServing or ListOrder.PricePerGram;
         var sizes = await query
             .OrderBy(r => r.Product.PageName ?? r.Product.Name)
             .ThenBy(r => r.Product.Id)
@@ -331,8 +331,8 @@ public partial class DealsQueryService(
                     : searchTerms.Any(t => r.Product.Name.ToLower().Replace("ı", "i").Contains(t)) ? 2
                     : 3,
                 byRelevance ? (r.Product.PageName ?? r.Product.Name).Length : 0,
-                byServing ? r.Product.Category : null,
-                byServing ? r.Product.Name : null))
+                byValue ? r.Product.Category : null,
+                byValue ? r.Product.Name : null))
             .ToListAsync(cancellationToken);
 
         var cards = ProductCards.Fold(sizes, order);

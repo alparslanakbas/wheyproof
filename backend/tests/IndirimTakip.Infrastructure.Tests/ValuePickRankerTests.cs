@@ -32,6 +32,17 @@ public class ValuePickRankerTests
         Assert.Empty(ranking.Picks);
     }
 
+    // A box weighs as much as a tub, but flapjacks are not powder; two tubs are, at the price per kg of both.
+    [Fact]
+    public void ABoxIsJudgedByOnePieceAndPricedByAll()
+    {
+        var ranking = ValuePickRanker.Rank(
+            [Candidate("Protein Flapjacks - 12 x 80g", "12 x 80 g", 12.49m), Candidate("Gold Standard 100% Whey Protein Powder – 2 × 5 lb", "2 x 5 lb", 171.50m)],
+            "protein-powder", null, 6);
+
+        Assert.Equal(37.81m, Assert.Single(ranking.Picks).PricePerKg);
+    }
+
     // Flavor names must not be taken for a product form.
     [Theory]
     [InlineData("Chocolate Peanut Butter Pea Protein Powder | Naked Pea - 5LB")]

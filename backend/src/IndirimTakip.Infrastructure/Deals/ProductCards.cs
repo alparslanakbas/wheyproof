@@ -6,7 +6,7 @@ namespace IndirimTakip.Infrastructure.Deals;
 /// <param name="PageId">The product: sizes with the same page are one product (see <see cref="ProductPageRefresher"/>).</param>
 /// <param name="Relevance">How the product's name matches the search, best first; 0 without a search.</param>
 /// <param name="NameLength">The shorter of two names that match equally well is the more specific; 0 without a search.</param>
-/// <param name="Category">Only for the price per serving, with the name (see <see cref="ValuePickRanker.IsOtherProduct"/>).</param>
+/// <param name="Category">Only for the prices per serving and per gram, with the name (see <see cref="ValuePickRanker.IsOtherProduct"/>).</param>
 internal sealed record ListedSize(
     int Id,
     int PageId,
@@ -130,8 +130,9 @@ internal static class ProductCards
         ListOrder.PriceAscending => size.Price,
         ListOrder.PriceDescending => -size.Price,
         // Ranked as a recommendation, so only what the category says it is: with every size in the ranking, the table of
-        // protein powders opened with a collagen (2.5 g servings) and two peanut butter powders.
-        ListOrder.PricePerServing when size.Name is not null && ValuePickRanker.IsOtherProduct(size.Category, size.Name) => null,
+        // protein powders opened with a collagen (2.5 g servings) and two peanut butter powders, and a whey with some
+        // creatine in it stood among the creatines as if all of it were creatine.
+        ListOrder.PricePerServing or ListOrder.PricePerGram when size.Name is not null && ValuePickRanker.IsOtherProduct(size.Category, size.Name) => null,
         // Less than one serving per package means inconsistent data.
         ListOrder.PricePerServing => Servings(size) is >= 1 and var servings ? size.Price / servings : null,
         ListOrder.PricePerGram => Grams(size) is > 0 and var grams ? size.Price / grams : null,

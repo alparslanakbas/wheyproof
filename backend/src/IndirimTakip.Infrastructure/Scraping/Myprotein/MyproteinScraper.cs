@@ -219,7 +219,7 @@ public sealed partial class MyproteinScraper(
                 ? title
                 : $"{title} - {group.Key}";
 
-            if (ProductAttributeParser.ToGrams(ProductAttributeParser.ExtractSize(name)) >= WholesaleGrams)
+            if (ProductAttributeParser.PieceGrams(ProductAttributeParser.ExtractSize(name)) >= WholesaleGrams)
                 continue;
 
             var price = chosen.Price!.Price!.Amount;

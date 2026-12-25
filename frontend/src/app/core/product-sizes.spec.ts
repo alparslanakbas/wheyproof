@@ -136,6 +136,15 @@ describe('sizeMeasure', () => {
     expect(sizeMeasure([stated, size(5, '22 servings', { servingsPerPackage: 22 })])?.prices.has(4)).toBe(true);
   });
 
+  it('a box the backend read as a box counts with all its pieces', () => {
+    const list = [
+      size(1, '1 bar x 50 g', { size: '50 g', currentPrice: 2.5 }),
+      size(2, '18 bars x 50 g', { size: '18 x 50 g', currentPrice: 40 }),
+    ];
+    const prices = sizeMeasure(list)?.prices;
+    expect(prices?.get(1)! / prices?.get(2)!).toBeCloseTo((2.5 * 18) / 40);
+  });
+
   it('nothing to compare with only one number, and no "lowest" when all are the same', () => {
     expect(sizeMeasure([size(1, '1 lb'), size(2, '60 capsules')])).toBeNull();
     const same = [size(1, 'Lemon', { size: '1 lb' }), size(2, 'Berry', { size: '1 lb' })];

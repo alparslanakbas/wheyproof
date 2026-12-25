@@ -342,7 +342,7 @@ export const SUPPLEMENT_GOALS: SupplementGoal[] = [
     h1: 'Which supplements help with running and endurance?',
     metaTitle: 'Supplements for Running and Endurance | WheyProof',
     metaDescription:
-      "Carbohydrate, electrolytes and caffeine for running, cycling and long sessions: when you need them and when you don't. Current drink mix prices.",
+      "Carbohydrate, electrolytes and caffeine for running, cycling and long sessions: when you need them and when you don't. Current electrolyte mix prices.",
     answer:
       'In endurance sport, what helps performance most is carbohydrate during long efforts. Past 60–90 minutes, gels ' +
       'or a sports drink help; in the heat or with heavy sweating, electrolytes do. For shorter sessions, water is ' +
@@ -355,7 +355,8 @@ export const SUPPLEMENT_GOALS: SupplementGoal[] = [
           'The supplement that most supports performance in sessions and races over 60–90 minutes. Not needed for ' +
           'shorter ones.',
         dose: '30–60 g per hour; up to 90 g past 2.5 hours',
-        pickSectionId: 'drink-mixes',
+        // No list of its own: what the stores sell here are cans and gels, nothing with a price per weight.
+        link: { label: 'Energy gels & drinks', path: '/category/energy-gels-drinks' },
       },
       {
         level: 'priority',
@@ -384,13 +385,6 @@ export const SUPPLEMENT_GOALS: SupplementGoal[] = [
       },
     ],
     picks: [
-      {
-        id: 'drink-mixes',
-        category: 'energy-gels-drinks',
-        title: 'Energy drink mixes',
-        note: "Gels are sold by count, so they aren't in the per-weight comparison; the category page lists them all.",
-        allLink: { label: 'All energy gels & drinks', path: '/category/energy-gels-drinks' },
-      },
       {
         id: 'electrolytes',
         category: 'hydration',

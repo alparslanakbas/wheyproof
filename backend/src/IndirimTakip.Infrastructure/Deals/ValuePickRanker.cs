@@ -117,8 +117,9 @@ public static partial class ValuePickRanker
             // A store that doesn't report stock (null) stays: calling the
             // unknown "out of stock" would be made up too.
             .Where(c => c.InStock != false && c.Price > 0)
+            // The limits look at one piece: a box of 12 bars weighs as much as a tub of powder and is still a snack.
+            .Where(c => ProductAttributeParser.PieceGrams(c.Size) is { } piece && piece >= rule.MinGrams && piece <= rule.MaxGrams)
             .Select(c => (Candidate: c, Grams: ProductAttributeParser.ToGrams(c.Size)))
-            .Where(x => x.Grams is decimal grams && grams >= rule.MinGrams && grams <= rule.MaxGrams)
             .Select(x => (x.Candidate, x.Grams, Name: DealsQueryService.NormalizeSearchText(x.Candidate.ProductName)))
             .Where(x => !BundleRegex().IsMatch(x.Name))
             .Where(x => rule.OtherProduct is null || !rule.OtherProduct.IsMatch(x.Name))
@@ -160,9 +161,9 @@ public static partial class ValuePickRanker
     private static partial Regex NotElectrolyteRegex();
 
     // For a creatine monohydrate recommendation, blends are out: gainer or
-    // protein + creatine, creatine + carbs, creatine with aminos or
+    // protein + creatine, creatine + carbs, creatine with aminos, collagen or
     // electrolytes.
-    [GeneratedRegex(@"gainer|\bmass\b|\bwhey\b|\bprotein\b|carb|glutamine|taurine|bcaa|\beaa\b|amino|arginine|pre-?workout|\bpump\b|electrolyte|hydration")]
+    [GeneratedRegex(@"gainer|\bmass\b|\bwhey\b|\bprotein\b|collagen|carb|glutamine|taurine|bcaa|\beaa\b|amino|arginine|pre-?workout|\bpump\b|electrolyte|hydration")]
     private static partial Regex CreatineBlendRegex();
 
     [GeneratedRegex(@"isolate|\biso\d*\b|isopure|hydroly[sz]")]

@@ -40,6 +40,9 @@ describe('servingsInPackage', () => {
   it("prefers the brand's stated servings per package", () => {
     // Even when it could be computed from the package, the brand's statement wins.
     expect(servingsInPackage(deal({ servingsPerPackage: 64, size: '900 g' }))).toBe(64);
+    // A box counts with all its pieces, a drink has no weight.
+    expect(servingsInPackage(deal({ servingsPerPackage: null, size: '12 x 48 g', servingSizeGrams: 48 }))).toBe(12);
+    expect(servingsInPackage(deal({ servingsPerPackage: null, size: '12 x 16 fl oz', servingSizeGrams: 48 }))).toBeNull();
   });
 
   it('otherwise divides the package weight by the serving size', () => {

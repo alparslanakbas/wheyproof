@@ -3,7 +3,7 @@ import { Location } from '@angular/common';
 import { Deal } from './deal.model';
 import { displayName } from './display-name';
 import { formatPrice } from './market';
-import { packageGrams } from './package-size';
+import { isBox, packageGrams } from './package-size';
 import { ProductLinkSource, productPageName } from './product-link';
 import { PRICE_UNIT, unitPrice } from './unit-price';
 import { pricePerServing } from './value-metrics';
@@ -84,9 +84,10 @@ export interface SizeMeasure {
   lowest: number;
 }
 
-// "12 x 48g", "10x Bars (60 g each)", "2-Pack": the package size read from
-// such a name is one piece, not what the price buys.
+// "2-Pack", "10 Bars": the package size read from such a name can be one piece,
+// not what the price buys. A box read as a box ("12 x 48 g") is fine.
 const SEVERAL_PIECES = /\d\s*[x×]|[x×]\s*\d|\b(?:packs?|cases?|box(?:es)?|bars?|bottles?|cans?|sachets?)\b/i;
+const ONE_PIECE = /^1 \w+ [x×] /i;
 
 /**
  * What makes the sizes comparable: the price per serving, or per pound (UK: kilogram) when fewer of them state their
@@ -98,7 +99,8 @@ export function sizeMeasure(sizes: Deal[]): SizeMeasure | null {
   const perWeight = new Map<number, number>();
 
   for (const size of sizes) {
-    const severalPieces = SEVERAL_PIECES.test(sizeLabel(size));
+    const label = sizeLabel(size);
+    const severalPieces = !isBox(size.size) && !ONE_PIECE.test(label) && SEVERAL_PIECES.test(label);
     const serving = severalPieces && !size.servingsPerPackage ? null : pricePerServing(size);
     if (serving !== null) perServing.set(size.productId, serving);
 

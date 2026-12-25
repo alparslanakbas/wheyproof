@@ -20,7 +20,8 @@ public static partial class ProductAttributeParser
         ["ml"] = "ml", ["l"] = "L", ["lt"] = "L",
         ["lb"] = "lb", ["lbs"] = "lb", ["pound"] = "lb", ["pounds"] = "lb",
         ["oz"] = "oz", ["ounce"] = "oz", ["ounces"] = "oz",
-        ["serving"] = "servings", ["servings"] = "servings",
+        ["serving"] = "servings", ["servings"] = "servings", ["serve"] = "servings", ["serves"] = "servings",
+        ["serv"] = "servings", ["servs"] = "servings",
         ["capsule"] = "capsules", ["capsules"] = "capsules", ["veg capsule"] = "capsules",
         ["veg capsules"] = "capsules", ["vegcapsule"] = "capsules", ["vegcapsules"] = "capsules",
         ["vcaps"] = "capsules", ["caps"] = "capsules",
@@ -33,6 +34,7 @@ public static partial class ProductAttributeParser
         ["can"] = "cans", ["cans"] = "cans",
         ["count"] = "count", ["ct"] = "count", ["adet"] = "count",
         ["bar"] = "bars", ["bars"] = "bars",
+        ["shake"] = "shakes", ["shakes"] = "shakes", ["carton"] = "cartons", ["cartons"] = "cartons",
     };
 
     private static string CanonicalUnit(string raw)
@@ -88,7 +90,7 @@ public static partial class ProductAttributeParser
 
     /// <summary>
     /// Package size from a product or variant name, e.g. "5 lb", "250 g",
-    /// "30 servings", "240 capsules".
+    /// "30 servings", "240 capsules", "12 x 60 g".
     /// </summary>
     /// <remarks>
     /// A weight wins over a count when both appear ("634 g (186 servings)"):
@@ -99,22 +101,79 @@ public static partial class ProductAttributeParser
     /// </remarks>
     public static string? ExtractSize(string productName)
     {
-        var matches = SizeRegex().Matches(productName);
-        if (matches.Count == 0)
-            return null;
+        if (BoxSize(productName) is { } box)
+            return box;
 
-        var candidates = matches
+        var candidates = SizeRegex().Matches(ProteinAmountRegex().Replace(productName, " "))
             .Select(m => (Value: m.Groups["value"].Value.Replace(',', '.'), Unit: CanonicalUnit(m.Groups["unit"].Value)))
             .ToList();
+        if (candidates.Count == 0)
+            return null;
 
         var chosen = candidates.FirstOrDefault(c => WeightUnitsInGrams.ContainsKey(c.Unit));
+        // "Protein Bites - 20G - Churro - 12 Pack": so small a weight next to a number of pieces is about one piece.
+        if (chosen.Unit == "g" && decimal.Parse(chosen.Value, CultureInfo.InvariantCulture) < LargestPortionGrams)
+        {
+            var pieces = candidates.FirstOrDefault(c => PieceUnits.Contains(c.Unit) && c.Value != "1");
+            if (pieces.Unit is not null)
+                chosen = pieces;
+        }
         if (chosen.Unit is null)
             chosen = candidates.FirstOrDefault(c => c.Unit != "mg");
         if (chosen.Unit is null)
             chosen = candidates[0];
 
-        return $"{chosen.Value} {chosen.Unit}";
+        var size = $"{chosen.Value} {chosen.Unit}";
+        return LeadingCount(productName) is > 1 and var count && (WeightUnitsInGrams.ContainsKey(chosen.Unit) || chosen.Unit == "servings")
+            ? $"{count} x {size}"
+            : size;
     }
+
+    // From here up a weight is a package of powder, below it one bar, sachet or serving.
+    private const decimal LargestPortionGrams = 100m;
+
+    private static readonly HashSet<string> PieceUnits =
+        new(StringComparer.Ordinal) { "pack", "bars", "sachets", "cans", "shakes", "cartons" };
+
+    /// <summary>
+    /// The size of a box of equal pieces, as "12 x 60 g": "12 x 60g", "5g x 30", "12x Bars (55 g each)",
+    /// "18 bars x 50 g", "3 x 12 ct", "12 Pack / 16oz". Null for everything else.
+    /// </summary>
+    /// <remarks>
+    /// The size used to be one piece ("60 g"), so everything worked out from it was wrong by the number of pieces: a box
+    /// of 30 creatine sachets came to 2.45 pounds a gram (2026-12-25). A pack next to a weight in grams is left alone:
+    /// one store writes the weight of all packs there ("3 Packs - 1746g").
+    /// </remarks>
+    private static string? BoxSize(string productName)
+    {
+        foreach (var regex in BoxRegexes)
+        {
+            var match = regex().Match(productName);
+            if (!match.Success)
+                continue;
+
+            var count = int.Parse(match.Groups["count"].Value, CultureInfo.InvariantCulture);
+            var value = match.Groups["value"].Value.Replace(',', '.');
+            var unit = FluidOunceRegex().IsMatch(match.Groups["unit"].Value) ? "fl oz" : CanonicalUnit(match.Groups["unit"].Value);
+            // Stores write "16oz" for a can. As a weight it would give a drink a price per pound next to the powders.
+            if (unit == "oz" && count >= 4 && decimal.Parse(value, CultureInfo.InvariantCulture) >= 8)
+                unit = "fl oz";
+
+            if (count > 0)
+                return count == 1 ? $"{value} {unit}" : $"{count} x {value} {unit}";
+        }
+
+        return null;
+    }
+
+    private static readonly Func<Regex>[] BoxRegexes =
+        [PiecesFirstRegex, PiecesLastRegex, PackBeforeVolumeRegex, PackAfterVolumeRegex];
+
+    /// <summary>"2x GOLD STANDARD 100% WHEY (2 lbs)" is two of them; 1 for every other name.</summary>
+    private static int LeadingCount(string name) =>
+        LeadingCountRegex().Match(name) is { Success: true } match
+            ? int.Parse(match.Groups["count"].Value, CultureInfo.InvariantCulture)
+            : 1;
 
     // Grams per unit. 1 lb = 453.59237 g and 1 oz = 28.349523125 g exactly
     // (international avoirdupois definitions). US tubs are sold in pounds, so
@@ -129,28 +188,33 @@ public static partial class ProductAttributeParser
 
     /// <summary>
     /// Converts a size from <see cref="ExtractSize"/> to grams; null for counts
-    /// (servings, capsules), where a weight would be invented.
+    /// (servings, capsules), where a weight would be invented. A box counts with
+    /// all its pieces: "12 x 60 g" is 720 g.
     /// </summary>
     public static decimal? ToGrams(string? size)
     {
-        if (string.IsNullOrWhiteSpace(size))
-            return null;
+        var match = StoredSizeRegex().Match(size?.Trim() ?? "");
+        return PieceGrams(size) is { } piece
+            ? piece * (match.Groups["count"].Success ? int.Parse(match.Groups["count"].Value, CultureInfo.InvariantCulture) : 1)
+            : null;
+    }
 
-        var parts = size.Trim().Split(' ', 2);
-        if (parts.Length != 2
-            || !decimal.TryParse(parts[0], NumberStyles.Number, CultureInfo.InvariantCulture, out var value)
-            || value <= 0
-            || !WeightUnitsInGrams.TryGetValue(CanonicalUnit(parts[1]), out var gramsPerUnit))
-        {
-            return null;
-        }
-
-        return value * gramsPerUnit;
+    /// <summary>The grams of ONE piece of a box, and of the package when it isn't a box.</summary>
+    public static decimal? PieceGrams(string? size)
+    {
+        var match = StoredSizeRegex().Match(size?.Trim() ?? "");
+        return match.Success
+            && decimal.TryParse(match.Groups["value"].Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var value)
+            && value > 0
+            && WeightUnitsInGrams.TryGetValue(CanonicalUnit(match.Groups["unit"].Value), out var gramsPerUnit)
+                ? value * gramsPerUnit
+                : null;
     }
 
     /// <summary>
     /// Servings when the store states them ("30 Servings", "634 g (186
-    /// servings)"). This is the store's own declaration, never a derived guess.
+    /// servings)", "20 Serv", "60 Serves"). This is the store's own declaration,
+    /// never a derived guess.
     /// </summary>
     public static int? ExtractServings(string? text)
     {
@@ -161,7 +225,7 @@ public static partial class ProductAttributeParser
         return match.Success
             && int.TryParse(match.Groups["count"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var count)
             && count is > 0 and <= 2000
-                ? count
+                ? count * LeadingCount(text)
                 : null;
     }
 
@@ -541,8 +605,44 @@ public static partial class ProductAttributeParser
     [GeneratedRegex(@"servis[^0-9]{0,20}(?<value>\d+(?:[.,]\d+)?)\s*(?:gr|gram|g)\b", RegexOptions.IgnoreCase)]
     private static partial Regex ServingServisRegex();
 
-    [GeneratedRegex(@"(?<value>\d+(?:[.,]\d+)?)\s*(?<unit>kilograms?|kg|grams?|gr|g|mg|ml|lbs?|pounds?|ounces?|oz|lt|l|servings?|veg\s*capsules?|capsules?|vcaps|caps|kaps[uü]l|kaps|softgels?|softjel|tablets?|tabs?|gummies|gummy|packs?|pk|sachets?|cans?|count|ct|bars?|adet|[şs]ase)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<value>\d+(?:[.,]\d+)?)(?:\s*|-)(?<unit>kilograms?|kg|grams?|gr|g|mg|ml|lbs?|pounds?|ounces?|oz|lt|l|servings?|serves?|servs?|veg\s*capsules?|capsules?|vcaps|caps|kaps[uü]l|kaps|softgels?|softjel|tablets?|tabs?|gummies|gummy|packs?|pk|sachets?|cans?|count|ct|bars?|shakes?|cartons?|adet|[şs]ase)\b", RegexOptions.IgnoreCase)]
     private static partial Regex SizeRegex();
+
+    // "45g Protein Milkshake", "18 g Protein per Bar", "15g high protein": the protein in a serving, not the package.
+    // Two digits at most: "500g Protein Powder" is a package.
+    [GeneratedRegex(@"(?<![\d.,])\d{1,2}(?:\.\d+)?\s*(?:g|grams?)\s+(?:of\s+|high\s+)?protein\b", RegexOptions.IgnoreCase)]
+    private static partial Regex ProteinAmountRegex();
+
+    private const string Pieces =
+        "(?:bars?|bottles?|cans?|cartons?|sachets?|sticks?|packets?|pouch(?:es)?|shots?|gels?|shakes?|bags?|tubs?|jars?|packs?)";
+    private const string PieceWeight =
+        @"(?<value>\d+(?:[.,]\d+)?)\s*(?<unit>kilograms?|kg|grams?|gr|g|ml|lbs?|pounds?|ounces?|fl\.?\s*oz|oz|lt|l|count|ct)\b";
+
+    // "12 x 60g", "12x Bars (55 g each)", "18 bars x 50 g"; not the 4 of "C4 x 16oz".
+    [GeneratedRegex(@"(?<![\w.,])(?<count>\d{1,3})\s*(?:" + Pieces + @"\s*[x×]|[x×](?:\s*" + Pieces + @"\s*\()?)\s*" + PieceWeight, RegexOptions.IgnoreCase)]
+    private static partial Regex PiecesFirstRegex();
+
+    // "(5g x 30)", "330ml x 12"
+    [GeneratedRegex(@"(?<![\d.,])" + PieceWeight + @"\s*[x×]\s*(?<count>\d{1,3})\b(?![.,]\d)(?!\s*(?:kg|g|ml|lbs?|oz)\b)", RegexOptions.IgnoreCase)]
+    private static partial Regex PiecesLastRegex();
+
+    // "12 Pack / 16oz", "12 pack - 16oz"
+    [GeneratedRegex(@"(?<![\w.,])(?<count>\d{1,3})\s*-?(?:packs?|pk)\s*[/|,(-]?\s*(?<value>\d+(?:[.,]\d+)?)\s*(?<unit>fl\.?\s*oz|oz|ml)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex PackBeforeVolumeRegex();
+
+    // "16 Oz. | 12 Pack", "1.87oz 12pk"
+    [GeneratedRegex(@"(?<![\d.,])(?<value>\d+(?:[.,]\d+)?)\s*(?<unit>fl\.?\s*oz|oz|ml)\.?\s*[/|,(-]?\s*(?<count>\d{1,3})\s*-?(?:packs?|pk)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex PackAfterVolumeRegex();
+
+    [GeneratedRegex(@"^\s*(?<count>[2-9])\s*[x×]\s+(?=\D)", RegexOptions.IgnoreCase)]
+    private static partial Regex LeadingCountRegex();
+
+    [GeneratedRegex(@"fl", RegexOptions.IgnoreCase)]
+    private static partial Regex FluidOunceRegex();
+
+    // A size as ExtractSize writes it: "5 lb", "12 x 60 g".
+    [GeneratedRegex(@"^(?:(?<count>\d{1,3}) x )?(?<value>\d+(?:\.\d+)?) (?<unit>\D+)$")]
+    private static partial Regex StoredSizeRegex();
 
     [GeneratedRegex(@"\(([^)]+)\)")]
     private static partial Regex ParenthesesRegex();
@@ -564,7 +664,7 @@ public static partial class ProductAttributeParser
     [GeneratedRegex(@"\b(powders?|whey|isolate|casein|servings?|packets?|scoops?|canisters?|tubs?|stacks?|shakes?)\b", RegexOptions.IgnoreCase)]
     private static partial Regex PowderFormRegex();
 
-    [GeneratedRegex(@"(?<count>\d+)\s*servings?\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<count>\d+)\s*(?:servings?|serves?|servs?)\b", RegexOptions.IgnoreCase)]
     private static partial Regex ServingsCountRegex();
 
     [GeneratedRegex(@"\s+")]

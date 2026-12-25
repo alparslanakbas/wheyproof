@@ -326,7 +326,7 @@ public sealed partial class ShopifyStoreScraper(
             var chosen = (inStock.Count > 0 ? inStock : group.ToList()).MinBy(v => v.Price)!;
             var label = group.Key;
 
-            if (ProductAttributeParser.ToGrams(ProductAttributeParser.ExtractSize(name)) >= WholesaleGrams)
+            if (ProductAttributeParser.PieceGrams(ProductAttributeParser.ExtractSize(name)) >= WholesaleGrams)
                 continue;
 
             // Supplement Hunt sells short-dated stock as a size of its own, "60ct (Best
