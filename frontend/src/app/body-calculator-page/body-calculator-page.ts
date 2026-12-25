@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { ACTIVITY_OPTIONS, BodyCalculator, findBodyCalculator } from '../core/body-calculators';
+import { isHealthPageIndexed } from '../core/health-pages';
 import { MARKET } from '../core/market';
 import { showNotFound } from '../core/not-found-navigation';
 import { PageMetaService, upsertJsonLdScript } from '../core/page-meta.service';
@@ -116,6 +117,7 @@ export class BodyCalculatorPage implements OnInit {
         title: config.title,
         description: config.description,
         canonicalPath: `/calculators/${config.slug}`,
+        noIndex: !isHealthPageIndexed(`/calculators/${config.slug}`),
       });
 
       this.structuredDataEl = upsertJsonLdScript(this.document, this.structuredDataEl, {

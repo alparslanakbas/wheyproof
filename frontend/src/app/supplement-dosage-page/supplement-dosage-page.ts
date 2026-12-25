@@ -7,6 +7,7 @@ import { ComparisonLink, ComparisonService } from '../core/comparison.service';
 import { Deal } from '../core/deal.model';
 import { DealsService } from '../core/deals.service';
 import { displayName } from '../core/display-name';
+import { isHealthPageIndexed } from '../core/health-pages';
 import { MARKET } from '../core/market';
 import { showNotFound } from '../core/not-found-navigation';
 import { packageGrams } from '../core/package-size';
@@ -196,6 +197,7 @@ export class SupplementDosagePage implements OnInit {
       title: config.title,
       description: config.description,
       canonicalPath: `/calculators/${config.slug}`,
+      noIndex: !isHealthPageIndexed(`/calculators/${config.slug}`),
     });
 
     this.structuredDataEl = upsertJsonLdScript(this.document, this.structuredDataEl, {

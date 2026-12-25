@@ -3,6 +3,7 @@ import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, vi
 import { Router, RouterLink } from '@angular/router';
 
 import { buildBreadcrumbJsonLd } from '../core/breadcrumb';
+import { isHealthPageIndexed } from '../core/health-pages';
 import { PageMetaService, upsertJsonLdScript } from '../core/page-meta.service';
 import { SITE_NAME } from '../core/site-identity';
 import {
@@ -83,6 +84,7 @@ export class SupplementFinderPage implements OnInit {
       description:
         'Find out in three questions which supplements actually help with your goal: muscle, weight gain, fat loss or endurance. What to skip, and the lowest prices today.',
       canonicalPath: FINDER_PATH,
+      noIndex: !isHealthPageIndexed(FINDER_PATH),
     });
     this.breadcrumbEl = upsertJsonLdScript(
       this.document,

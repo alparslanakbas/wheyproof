@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 
 import { buildBreadcrumbJsonLd } from '../core/breadcrumb';
 import { GLOSSARY } from '../core/glossary';
+import { isHealthPageIndexed } from '../core/health-pages';
 import { PageMetaService, upsertJsonLdScript } from '../core/page-meta.service';
 import { SITE_NAME } from '../core/site-identity';
 import { slugify } from '../core/slugify';
@@ -27,6 +28,7 @@ export class GlossaryPage implements OnInit {
       description:
         'Short, honest definitions of supplement terms like BCAA, EAA, creatine monohydrate, whey isolate and bioavailability.',
       canonicalPath: '/glossary',
+      noIndex: !isHealthPageIndexed('/glossary'),
     });
 
     upsertJsonLdScript(

@@ -18,6 +18,7 @@ import {
 } from './app/core/internal-api';
 import { CURRENT_EDITION, listedEditions } from './app/core/editions';
 import { isGonePath } from './app/core/gone-paths';
+import { isHealthPageIndexed } from './app/core/health-pages';
 import { withoutListPage } from './app/core/product-page-copy';
 import { BASE_PATH } from './app/core/site-path';
 import { slugify } from './app/core/slugify';
@@ -236,27 +237,25 @@ async function sitemapParts(origin: string): Promise<Record<SitemapPart, Sitemap
     `<url><loc>${origin}/how-it-works</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>` +
     `<url><loc>${origin}/about</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>` +
     `<url><loc>${origin}/contact</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>` +
-    `<url><loc>${origin}/glossary</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>` +
     `<url><loc>${origin}/cheapest-creatine</loc><changefreq>daily</changefreq><priority>0.8</priority></url>` +
     `<url><loc>${origin}/black-friday</loc><changefreq>daily</changefreq><priority>0.8</priority></url>` +
     // The current month is computed again after every scrape.
-    `<url><loc>${origin}/price-index</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>` +
-    // Calculators: each targets its own search ("creatine dosage
-    // calculator"), plus the index page.
-    `<url><loc>${origin}/calculators</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>` +
-    `<url><loc>${origin}/calculators/protein</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>` +
-    SUPPLEMENT_DOSAGES.map(
-      (s) => `<url><loc>${origin}/calculators/${s.slug}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`,
-    ).join('') +
-    BODY_CALCULATORS.map(
-      (c) => `<url><loc>${origin}/calculators/${c.slug}</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>`,
-    ).join('') +
-    // The "Which supplement?" quiz and its goal pages. The product lists on
-    // the goal pages can change with every scan, hence weekly.
-    `<url><loc>${origin}${FINDER_PATH}</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>` +
-    SUPPLEMENT_GOALS.map(
-      (g) => `<url><loc>${origin}${FINDER_PATH}/${g.slug}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`,
-    ).join('');
+    `<url><loc>${origin}/price-index</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`;
+
+  // Glossary, calculators and the "Which supplement?" pages. Only those that
+  // ask to be indexed (core/health-pages.ts); the others say noindex.
+  const healthUrls = [
+    '/glossary',
+    '/calculators',
+    '/calculators/protein',
+    ...SUPPLEMENT_DOSAGES.map((s) => `/calculators/${s.slug}`),
+    ...BODY_CALCULATORS.map((c) => `/calculators/${c.slug}`),
+    FINDER_PATH,
+    ...SUPPLEMENT_GOALS.map((g) => `${FINDER_PATH}/${g.slug}`),
+  ]
+    .filter(isHealthPageIndexed)
+    .map((path) => `<url><loc>${origin}${path}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`)
+    .join('');
 
   // Brand comparison pages: one URL per pair of brands with enough products
   // (core/brand-comparison-index.ts); no other pair has a page.
@@ -277,9 +276,10 @@ async function sitemapParts(origin: string): Promise<Record<SitemapPart, Sitemap
 
   // Guides: informational content, as important as product and category
   // pages (0.7).
+  const indexedArticles = articles.filter((a) => isHealthPageIndexed(`/guides/${a.slug}`));
   const articleUrls =
     `<url><loc>${origin}/guides</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>` +
-    articles
+    indexedArticles
       .map(
         (a) =>
           `<url><loc>${origin}/guides/${a.slug}</loc><lastmod>${new Date(a.publishedAt).toISOString()}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>`,
@@ -292,8 +292,8 @@ async function sitemapParts(origin: string): Promise<Record<SitemapPart, Sitemap
     'brand-categories': { urls: brandCategoryUrls, lastmod: null },
     categories: { urls: categoryUrls, lastmod: null },
     comparisons: { urls: comparisonUrls, lastmod: null },
-    guides: { urls: articleUrls, lastmod: newest(articles.map((a) => a.publishedAt)) },
-    pages: { urls: `<url><loc>${origin}/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>` + legalUrls, lastmod: null },
+    guides: { urls: articleUrls, lastmod: newest(indexedArticles.map((a) => a.publishedAt)) },
+    pages: { urls: `<url><loc>${origin}/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>` + legalUrls + healthUrls, lastmod: null },
   };
 }
 

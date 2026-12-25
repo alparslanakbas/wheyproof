@@ -7,6 +7,7 @@ import { Article } from '../core/article.model';
 import { ArticlesService } from '../core/articles.service';
 import { buildBreadcrumbJsonLd } from '../core/breadcrumb';
 import { canonicalOrigin } from '../core/canonical-link';
+import { isHealthPageIndexed } from '../core/health-pages';
 import { MARKET } from '../core/market';
 import { showNotFound } from '../core/not-found-navigation';
 import { PageMetaService, upsertJsonLdScript } from '../core/page-meta.service';
@@ -68,6 +69,7 @@ export class ArticlePage implements OnInit {
       title,
       description: article.summary,
       canonicalPath: `/guides/${article.slug}`,
+      noIndex: !isHealthPageIndexed(`/guides/${article.slug}`),
       ogType: 'article',
       ogImage: article.coverImageUrl ?? undefined,
     });

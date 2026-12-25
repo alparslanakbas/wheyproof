@@ -3,6 +3,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { BODY_CALCULATORS } from '../core/body-calculators';
+import { isHealthPageIndexed } from '../core/health-pages';
 import { calculatorPhosphorIcon } from '../core/nav-icons';
 import { buildBreadcrumbJsonLd } from '../core/breadcrumb';
 import { PageMetaService, upsertJsonLdScript } from '../core/page-meta.service';
@@ -68,6 +69,7 @@ export class CalculatorListPage implements OnInit {
       description:
         'Protein needs plus creatine, beta-alanine, citrulline, betaine and EAA dosage calculators, with results tied to current product prices.',
       canonicalPath: '/calculators',
+      noIndex: !isHealthPageIndexed('/calculators'),
     });
 
     // No page-specific structured data before (SEO audit, item 10).

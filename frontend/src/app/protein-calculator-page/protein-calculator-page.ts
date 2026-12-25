@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { Deal } from '../core/deal.model';
 import { DealsService } from '../core/deals.service';
 import { displayName } from '../core/display-name';
+import { isHealthPageIndexed } from '../core/health-pages';
 import { MARKET } from '../core/market';
 import { PageMetaService, upsertJsonLdScript } from '../core/page-meta.service';
 import { PricePipe } from '../core/price.pipe';
@@ -226,6 +227,7 @@ export class ProteinCalculatorPage implements OnInit {
       description:
         'Work out your daily protein needs from body weight and training load, then compare against current prices to see the best value protein powders per serving.',
       canonicalPath: '/calculators/protein',
+      noIndex: !isHealthPageIndexed('/calculators/protein'),
     });
 
     // Structured data that helps Google understand calculator pages.

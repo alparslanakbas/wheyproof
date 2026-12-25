@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { combineLatest } from 'rxjs';
 
 import { buildBreadcrumbJsonLd } from '../core/breadcrumb';
+import { isHealthPageIndexed } from '../core/health-pages';
 import { showNotFound } from '../core/not-found-navigation';
 import { PageMetaService, upsertJsonLdScript } from '../core/page-meta.service';
 import {
@@ -116,6 +117,7 @@ export class SupplementGoalPage implements OnInit {
       title: goal.metaTitle,
       description: goal.metaDescription,
       canonicalPath: path,
+      noIndex: !isHealthPageIndexed(path),
     });
 
     this.breadcrumbEl = upsertJsonLdScript(
