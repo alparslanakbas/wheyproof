@@ -18,6 +18,7 @@ import {
 } from './app/core/internal-api';
 import { CURRENT_EDITION, listedEditions } from './app/core/editions';
 import { isGonePath } from './app/core/gone-paths';
+import { withoutListPage } from './app/core/product-page-copy';
 import { BASE_PATH } from './app/core/site-path';
 import { slugify } from './app/core/slugify';
 import { ssrCacheKey } from './app/core/ssr-cache-key';
@@ -497,11 +498,19 @@ app.use((req, res, next) => {
         response.status === 302 &&
         (target.startsWith(`${BASE_PATH}/product/`) || target.startsWith(`${BASE_PATH}/review/`))
       ) {
-        response = new Response(response.body, {
-          status: 301,
-          statusText: 'Moved Permanently',
-          headers: response.headers,
-        });
+        const headers = new Headers(response.headers);
+        headers.set('location', withoutListPage(location!, BASE_PATH) ?? location!);
+        response = new Response(response.body, { status: 301, statusText: 'Moved Permanently', headers });
+      }
+
+      // A copy with a list's page number (core/product-page-copy.ts). After
+      // the render, so an address that is out of date as well goes straight to
+      // the right one, in the block above, and a missing product stays a 404.
+      const original = response.status === 200 ? withoutListPage(req.originalUrl, BASE_PATH) : null;
+      if (original !== null) {
+        await response.body?.cancel();
+        res.redirect(301, original);
+        return;
       }
 
       // The page itself is the site's own "not found" page either way.
