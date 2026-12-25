@@ -179,10 +179,10 @@ public sealed class CatalogStatsQueryService(AppDbContext db)
 
     public async Task<FilterOptionsDto> GetFilterOptionsAsync(CancellationToken cancellationToken = default)
     {
-        // A brand has a page only while a store sells it. 48 of the 206 brand pages on the US site were empty ("No
-        // 226ERS products in this view"), in the sitemap and in the footer of every page (2026-12-25): a retailer was
-        // gone, or had stopped selling the brand. This list decides all of those, and the page of a brand that isn't in
-        // it answers 404.
+        // A brand has a page only while a store sells it. On 2026-12-25, 60 of the 206 brand pages on the US site were
+        // empty ("No 226ERS products in this view"), 48 of them for more than two weeks, yet they were in the sitemap
+        // and in the footer of every page: a retailer was gone, or had stopped selling the brand. This list decides all
+        // of those, and the page of a brand that isn't in it answers 404.
         var goneBefore = DateTimeOffset.UtcNow - BrandGoneAfter;
 
         // Distinct: two brand rows with the same name can exist, when two scrapes
