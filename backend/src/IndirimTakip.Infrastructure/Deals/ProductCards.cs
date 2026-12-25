@@ -73,9 +73,16 @@ internal static class ProductCards
     };
 
     /// <summary>
-    /// A value ranking, not a shopper's list: sizes without the measure drop out, and a search only filters.
+    /// The shopper chose no order: only then does a search put the best match first. Behind the relevance, the length of
+    /// the name already tells nearly all products apart, and a chosen order ("price: low to high") did nothing in a
+    /// search (2026-12-25).
     /// </summary>
-    public static bool IsUnitPrice(ListOrder order) => order is ListOrder.PricePerServing or ListOrder.PricePerGram;
+    public static bool IsDefault(ListOrder order) => order is ListOrder.RealDiscount or ListOrder.StoreDiscount;
+
+    // Where the order is ours it is a recommendation, and nobody can buy what is sold out: two of the first ten cards on
+    // the UK home page. An order the shopper chose is kept as it is.
+    private static bool SoldOutLast(ListOrder order) =>
+        IsDefault(order) || order is ListOrder.PricePerServing or ListOrder.PricePerGram;
 
     /// <param name="sizesByName">
     /// In the database's alphabetical order of the product names (then by id): its collation isn't known here, so the
@@ -97,6 +104,7 @@ internal static class ProductCards
                 Relevance: product.Min(s => s.Size.Relevance),
                 NamePosition: product.Min(s => s.Position)))
             .OrderBy(card => card.Relevance)
+            .ThenBy(card => SoldOutLast(order) && card.Shown.Size.InStock == false)
             .ThenBy(card => card.Shown.Size.NameLength)
             .ThenBy(card => order switch
             {

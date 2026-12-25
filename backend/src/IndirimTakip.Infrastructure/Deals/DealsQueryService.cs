@@ -299,7 +299,7 @@ public partial class DealsQueryService(
         // takes; the full rows are loaded for the cards on the page.
         var order = ProductCards.Order(sortBy, onlyStoreDiscounted);
 
-        // With a search, order by RELEVANCE first. A "magnesium" search returned
+        // With a search and no chosen order, order by RELEVANCE first. A "magnesium" search returned
         // both "MAGNESIUM COMPLEX" (that ingredient only) and unrelated products
         // matched through the WHOLE synonym group of the vitamin category (omega,
         // biotin, coenzyme...); the latter could rank higher by discount and hide
@@ -310,7 +310,7 @@ public partial class DealsQueryService(
         // in the lowest group (a bug from the first version, found in production
         // after deploy). Priority: exact match > name starts with > name contains,
         // each by the SHORTEST/most specific name.
-        var byRelevance = searchTerms.Length > 0 && !ProductCards.IsUnitPrice(order);
+        var byRelevance = searchTerms.Length > 0 && ProductCards.IsDefault(order);
         var byServing = order == ListOrder.PricePerServing;
         var sizes = await query
             .OrderBy(r => r.Product.PageName ?? r.Product.Name)

@@ -76,8 +76,26 @@ public class ProductCardsTests
             Size(2, page: 2, price: 5, usual: 10, relevance: 1, nameLength: 30),
             Size(3, page: 3, price: 9, relevance: 0, nameLength: 9)));
         // One size whose own name matches is enough.
-        Assert.Equal([4, 6], Shown(ListOrder.PriceAscending,
+        Assert.Equal([4, 6], Shown(ListOrder.RealDiscount,
             Size(4, page: 4, price: 9, relevance: 3), Size(5, page: 4, price: 10, relevance: 2), Size(6, page: 6, price: 5, relevance: 3)));
+    }
+
+    [Fact]
+    public void What_is_sold_out_comes_last_unless_the_shopper_chose_the_order()
+    {
+        ListedSize[] sizes =
+        [
+            Size(1, page: 1, price: 5, usual: 10, inStock: false, size: "500 g", servings: 20),
+            Size(2, page: 2, price: 8, usual: 10, size: "500 g", servings: 20),
+            Size(3, page: 3, price: 9, usual: 10, inStock: null, size: "500 g", servings: 20),
+        ];
+
+        foreach (var ours in new[] { ListOrder.RealDiscount, ListOrder.PricePerServing, ListOrder.PricePerGram })
+            Assert.Equal([2, 3, 1], Shown(ours, sizes));
+        foreach (var chosen in new[] { ListOrder.PriceAscending, ListOrder.NameAscending, ListOrder.Oldest })
+            Assert.Equal([1, 2, 3], Shown(chosen, sizes));
+        // A search still opens with the best match.
+        Assert.Equal([1, 2], Shown(ListOrder.RealDiscount, sizes[0], sizes[1] with { Relevance = 1 }));
     }
 
     [Fact]

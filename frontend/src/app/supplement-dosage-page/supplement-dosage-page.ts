@@ -107,7 +107,8 @@ export class SupplementDosagePage implements OnInit {
         return { deal, totalGrams, daysSupply, costPerDay: deal.currentPrice / daysSupply };
       })
       .filter((x): x is DosageProduct => x !== null)
-      .sort((a, b) => a.costPerDay - b.costPerDay);
+      // What is sold out comes last, like in the lists: a cheapest product nobody can buy doesn't help.
+      .sort((a, b) => Number(a.deal.inStock === false) - Number(b.deal.inStock === false) || a.costPerDay - b.costPerDay);
   });
 
   protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.dosageProducts().length / PAGE_SIZE)));

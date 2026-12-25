@@ -272,7 +272,7 @@ public sealed class DealsListDatabase : IAsyncLifetime
 /// neither the build nor in-memory tests can see. The key check is paging:
 /// walking every page must return each product EXACTLY once.
 /// </summary>
-public class DealsListDatabaseTests(DealsListDatabase data) : IClassFixture<DealsListDatabase>
+public partial class DealsListDatabaseTests(DealsListDatabase data) : IClassFixture<DealsListDatabase>
 {
     private static readonly string?[] Sorts =
         [null, "name_asc", "name_desc", "price_asc", "price_desc", "newest", "oldest"];

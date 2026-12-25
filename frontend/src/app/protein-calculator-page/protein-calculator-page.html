@@ -176,7 +176,12 @@
                       <a [routerLink]="productPath(item.deal)" [fragment]="sizeFragment(item.deal)" class="font-medium hover:text-[var(--noc-accent)]">
                         {{ displayName(item.deal.productName) }}
                       </a>
-                      <span class="block text-xs text-[var(--noc-neutral-500)]">{{ item.deal.brandName }}</span>
+                      <span class="mt-0.5 flex items-center gap-2 text-xs text-[var(--noc-neutral-500)]">
+                        {{ item.deal.brandName }}
+                        @if (item.deal.inStock === false) {
+                          <span class="pa-outofstock-badge">Out of stock</span>
+                        }
+                      </span>
                     </td>
                     <td class="px-4 py-3 whitespace-nowrap font-medium text-[var(--noc-accent)]">
                       {{ item.pricePerServing | price }}
