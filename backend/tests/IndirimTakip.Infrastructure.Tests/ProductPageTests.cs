@@ -399,9 +399,10 @@ public class ProductPageDatabaseTests(ProductPageDatabase database) : IClassFixt
 
         var table = await service.GetBestValuePerServingAsync("protein-powder", null, null, 1, 10);
 
-        // No creatine or vitamin C: the size isn't known, so neither is the number of servings.
-        Assert.Equal(["Gainer - 12 lb", "Whey - 10 lb", "Casein - 4 lb"], table.Items.Select(d => d.ProductName));
-        Assert.Equal(3, table.TotalCount);
+        // No creatine or vitamin C: the size isn't known, so neither is the number of servings. The gainer has the lowest
+        // price per serving, but it isn't a protein powder.
+        Assert.Equal(["Whey - 10 lb", "Casein - 4 lb"], table.Items.Select(d => d.ProductName));
+        Assert.Equal(2, table.TotalCount);
         Assert.Equal(["Page Brand"], await service.GetBestValueBrandsAsync("protein-powder"));
     }
 

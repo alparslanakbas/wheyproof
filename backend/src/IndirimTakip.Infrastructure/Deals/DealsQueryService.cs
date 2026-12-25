@@ -311,6 +311,7 @@ public partial class DealsQueryService(
         // after deploy). Priority: exact match > name starts with > name contains,
         // each by the SHORTEST/most specific name.
         var byRelevance = searchTerms.Length > 0 && !ProductCards.IsUnitPrice(order);
+        var byServing = order == ListOrder.PricePerServing;
         var sizes = await query
             .OrderBy(r => r.Product.PageName ?? r.Product.Name)
             .ThenBy(r => r.Product.Id)
@@ -329,7 +330,9 @@ public partial class DealsQueryService(
                     : searchTerms.Any(t => (r.Product.PageName ?? r.Product.Name).ToLower().Replace("ı", "i").StartsWith(t)) ? 1
                     : searchTerms.Any(t => r.Product.Name.ToLower().Replace("ı", "i").Contains(t)) ? 2
                     : 3,
-                byRelevance ? (r.Product.PageName ?? r.Product.Name).Length : 0))
+                byRelevance ? (r.Product.PageName ?? r.Product.Name).Length : 0,
+                byServing ? r.Product.Category : null,
+                byServing ? r.Product.Name : null))
             .ToListAsync(cancellationToken);
 
         var cards = ProductCards.Fold(sizes, order);
@@ -558,7 +561,8 @@ public partial class DealsQueryService(
     }
 
     // For the protein calculator's "best value per serving" table: the category's list, ordered by price per serving
-    // (ProductCards), each product with its best size. Only products whose serving size is REALLY known are in it. It
+    // (ProductCards), each product with its best size. Only products whose serving size is REALLY known are in it, and only
+    // what the category says it is (ValuePickRanker.IsOtherProduct): no collagen among the protein powders. It
     // returns PAGE BY PAGE: the first version embedded the whole category in the SSR output and reached 451 KB.
     //
     // The calculation used to run over the first 500 rows of the list. The catalog outgrew that without a sign: on

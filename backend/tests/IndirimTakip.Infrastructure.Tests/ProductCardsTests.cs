@@ -7,8 +7,9 @@ public class ProductCardsTests
 {
     private static ListedSize Size(
         int id, int page, decimal price, decimal? usual = null, decimal? was = null, bool? inStock = true,
-        string? size = null, decimal? servingGrams = null, int? servings = null, int relevance = 0, int nameLength = 0) =>
-        new(id, page, price, usual ?? price, was, inStock, size, servingGrams, servings, relevance, nameLength);
+        string? size = null, decimal? servingGrams = null, int? servings = null, int relevance = 0, int nameLength = 0,
+        string? category = null, string? name = null) =>
+        new(id, page, price, usual ?? price, was, inStock, size, servingGrams, servings, relevance, nameLength, category, name);
 
     private static int[] Shown(ListOrder order, params ListedSize[] sizesByName) =>
         [.. ProductCards.Fold(sizesByName, order).Select(s => s.Id)];
@@ -97,6 +98,27 @@ public class ProductCardsTests
 
         Assert.Equal([6, 2], Shown(ListOrder.PricePerServing, sizes));
         Assert.Equal([3, 6, 2, 5], Shown(ListOrder.PricePerGram, sizes));
+    }
+
+    // The top of the US table on 2026-12-25, once every size was ranked.
+    [Fact]
+    public void The_price_per_serving_ranks_only_what_the_category_says_it_is()
+    {
+        ListedSize[] sizes =
+        [
+            Size(1, page: 1, price: 163.97m, size: "5 kg", servingGrams: 2.5m,
+                category: "protein-powder", name: "Porcine Collagen Powder - 5 Kilograms (11 lbs)"),
+            Size(2, page: 2, price: 21.99m, size: "2 lb", servingGrams: 12,
+                category: "protein-powder", name: "Powdered Peanut Butter | Naked PB - 2LB"),
+            Size(3, page: 3, price: 57.99m, size: "5 lb", servingGrams: 44,
+                category: "protein-powder", name: "Chocolate Peanut Butter Pea Protein Powder | Naked Pea - 5LB"),
+            Size(4, page: 4, price: 34.99m, servings: 60,
+                category: "vitamins", name: "Collagen with Vitamin C - 60 Servings"),
+        ];
+
+        Assert.Equal([4, 3], Shown(ListOrder.PricePerServing, sizes));
+        // A shopper's own list keeps them.
+        Assert.Equal([2, 4, 3, 1], Shown(ListOrder.PriceAscending, sizes));
     }
 
     [Fact]

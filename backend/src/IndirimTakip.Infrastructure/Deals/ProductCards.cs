@@ -6,6 +6,7 @@ namespace IndirimTakip.Infrastructure.Deals;
 /// <param name="PageId">The product: sizes with the same page are one product (see <see cref="ProductPageRefresher"/>).</param>
 /// <param name="Relevance">How the product's name matches the search, best first; 0 without a search.</param>
 /// <param name="NameLength">The shorter of two names that match equally well is the more specific; 0 without a search.</param>
+/// <param name="Category">Only for the price per serving, with the name (see <see cref="ValuePickRanker.IsOtherProduct"/>).</param>
 internal sealed record ListedSize(
     int Id,
     int PageId,
@@ -17,7 +18,9 @@ internal sealed record ListedSize(
     decimal? ServingSizeGrams,
     int? ServingsPerPackage,
     int Relevance = 0,
-    int NameLength = 0);
+    int NameLength = 0,
+    string? Category = null,
+    string? Name = null);
 
 internal enum ListOrder
 {
@@ -118,6 +121,9 @@ internal static class ProductCards
         ListOrder.StoreDiscount => -Drop(size.StoreOldPrice ?? 0m, size.Price),
         ListOrder.PriceAscending => size.Price,
         ListOrder.PriceDescending => -size.Price,
+        // Ranked as a recommendation, so only what the category says it is: with every size in the ranking, the table of
+        // protein powders opened with a collagen (2.5 g servings) and two peanut butter powders.
+        ListOrder.PricePerServing when size.Name is not null && ValuePickRanker.IsOtherProduct(size.Category, size.Name) => null,
         // Less than one serving per package means inconsistent data.
         ListOrder.PricePerServing => Servings(size) is >= 1 and var servings ? size.Price / servings : null,
         ListOrder.PricePerGram => Grams(size) is > 0 and var grams ? size.Price / grams : null,

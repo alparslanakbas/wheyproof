@@ -17,6 +17,7 @@ public class ValuePickRankerTests
 
     [Theory]
     [InlineData("Powdered Peanut Butter | Naked PB - 2LB")]
+    [InlineData("Powdered Almonds | Naked Almond - 1.5LB")]
     [InlineData("Clear Protein Water: Blackberry Vanilla (16 Oz. | 4 Pack)")]
     [InlineData("The Bulk Protein Company Vegan Gainz - 4kg")]
     [InlineData("Creatine Monohydrate Powder - 1kg")]

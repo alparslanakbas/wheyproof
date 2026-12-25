@@ -92,6 +92,15 @@ public static partial class ValuePickRanker
     public static bool IsValidType(string category, string type) =>
         Types.TryGetValue(category, out var types) && types.ContainsKey(type);
 
+    /// <summary>
+    /// Is this something else than its category says, like collagen or powdered peanut butter under protein powder? The
+    /// table of the best value per serving leaves the same products out (see <see cref="ProductCards"/>).
+    /// </summary>
+    public static bool IsOtherProduct(string? category, string productName) =>
+        category is not null
+        && Rules.GetValueOrDefault(category)?.OtherProduct is { } otherProduct
+        && otherProduct.IsMatch(DealsQueryService.NormalizeSearchText(productName));
+
     public static ValuePickRanking Rank(
         IEnumerable<ValuePickCandidate> candidates, string category, string? type, int count)
     {
@@ -140,7 +149,7 @@ public static partial class ValuePickRanker
     // a list recommended for muscle. From the US/UK dry run: "Clear Protein
     // Water (16 Oz. | 4 Pack)" is bottled (a "2+ pack" means ready-to-drink
     // bottles, while "1 Pack - 582g" is a powder), and "Vegan Gainz" is a gainer.
-    [GeneratedRegex(@"creatine|cream of rice|creamy rice|gainer|gainz|\bmass\b|collagen|pancake|waffle|pudding|\bmeal\b|recovery|pre-?workout|carbohydrate|\bcarbs?\b|powdered peanut butter|peanut butter powder|\bwater\b|\b([2-9]|\d{2,})\s*pack\b")]
+    [GeneratedRegex(@"creatine|cream of rice|creamy rice|gainer|gainz|\bmass\b|collagen|pancake|waffle|pudding|\bmeal\b|recovery|pre-?workout|carbohydrate|\bcarbs?\b|powdered peanut butter|peanut butter powder|powdered almonds?|\bwater\b|\b([2-9]|\d{2,})\s*pack\b")]
     private static partial Regex NotProteinPowderRegex();
 
     [GeneratedRegex(@"\bwhey\b|\bprotein\b|creatine")]
