@@ -68,6 +68,23 @@ public partial class DealsListDatabaseTests
     }
 
     [DatabaseFact]
+    public async Task A_drop_under_one_percent_is_no_discount()
+    {
+        var brand = new Brand { Name = "Cents Brand", BaseUrl = "https://own.example" };
+        decimal[] week = [.. Enumerable.Repeat(100m, 10)];
+        await WithOwnProducts(
+        [
+            Own(brand, "Cents Off", 99.5m, earlier: week),
+            Own(brand, "Cents One Percent Off", 99m, earlier: week),
+        ], async db =>
+        {
+            var list = await Get(Service(db), "price_desc", null, "cents", false, 1, 10);
+
+            Assert.Equal([(99.5m, 99.5m), (99m, 100m)], list.Items.Select(d => (d.CurrentPrice, d.ReferencePrice)));
+        });
+    }
+
+    [DatabaseFact]
     public async Task What_is_sold_out_comes_after_the_discounts_that_can_be_bought()
     {
         var brand = new Brand { Name = "Stock Brand", BaseUrl = "https://own.example" };

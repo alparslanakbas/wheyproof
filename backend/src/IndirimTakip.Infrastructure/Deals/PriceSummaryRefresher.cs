@@ -57,6 +57,10 @@ namespace IndirimTakip.Infrastructure.Deals;
 /// of 338 UK labels are left on 2026-12-24 (a Myprotein sale after 21 days at a raised price), 155 of 189 and 373 of
 /// 399 on Black Friday. Same rule as the Turkish site's, where the threshold was chosen.
 ///
+/// <b>A FEW CENTS ARE NOT A DISCOUNT (2026-12-25).</b> BulkSupplements went from $21.97 to $21.96 and had the "real
+/// drop" label; 4 of 60 US labels and 2 of 60 UK ones were such roundings. The price has to be at most
+/// <see cref="DropShare"/> of the usual one.
+///
 /// <b>FRESHNESS.</b> The reference price comes from a SLIDING 30-day window,
 /// so it changes even without a new scrape once an old point leaves the window.
 /// That's why it is recomputed after every scrape. The drift is at most one
@@ -91,6 +95,12 @@ public sealed class PriceSummaryRefresher(AppDbContext db, ILogger<PriceSummaryR
     /// of the way back from a half-price sale) is a price of its own, and those days count against today's.
     /// </summary>
     public const decimal SameSaleShare = 0.9m;
+
+    /// <summary>
+    /// Today's price counts as a drop when it is at most this share of the usual one: anything under 1% is a store
+    /// rounding its prices.
+    /// </summary>
+    public const decimal DropShare = 0.99m;
 
     /// <summary>
     /// A longer break in a product's price history makes it count as restarted: the usual price and the
@@ -207,9 +217,12 @@ public sealed class PriceSummaryRefresher(AppDbContext db, ILogger<PriceSummaryR
             fresh AS (
                 SELECT latest."ProductId", latest."Price", latest."StoreOldPrice", latest."ScrapedAt",
                        price_window.lowest,
-                       -- LEAST and GREATEST skip NULL: not a candidate, no `earlier`; no usual price, the current one.
+                       -- LEAST skips NULL (not a candidate: no `earlier`). No usual price, one below today's or a
+                       -- drop under 1%: the current price, so no discount.
                        CASE WHEN price_window."ProductId" IS NULL THEN NULL
-                            ELSE GREATEST(LEAST(usual.price, earlier.price), latest."Price") END AS reference,
+                            WHEN latest."Price" <= LEAST(usual.price, earlier.price) * @dropShare
+                                THEN LEAST(usual.price, earlier.price)
+                            ELSE latest."Price" END AS reference,
                        -- After a break in the window the product restarted: tracking starts at the first scrape
                        -- after the break and its lowest is the window's (after the break).
                        COALESCE(segment.start, whole.first) AS tracked_since,
@@ -255,6 +268,7 @@ public sealed class PriceSummaryRefresher(AppDbContext db, ILogger<PriceSummaryR
                 new Npgsql.NpgsqlParameter("longWindow", TimeSpan.FromDays(LongWindowDays)),
                 new Npgsql.NpgsqlParameter("longShare", LongWindowShare),
                 new Npgsql.NpgsqlParameter("sameSale", SameSaleShare),
+                new Npgsql.NpgsqlParameter("dropShare", DropShare),
                 new Npgsql.NpgsqlParameter("gapThreshold", TimeSpan.FromHours(GapHours)),
                 new Npgsql.NpgsqlParameter("now", now),
             ],
