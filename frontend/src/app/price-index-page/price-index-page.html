@@ -1,0 +1,187 @@
+<div class="noc-shell min-h-screen bg-[var(--noc-bg)] text-[var(--noc-text)]">
+  <app-site-header />
+
+  <main class="mx-auto max-w-[1280px] px-[28px] py-[22px]">
+    <nav class="mb-2 text-xs text-[var(--noc-neutral-500)]">
+      <a routerLink="/" class="hover:text-[var(--noc-accent)]">Home</a> / Price index
+    </nav>
+    <h1 class="text-[38px] font-medium tracking-[-0.03em] sm:text-[42px]">{{ heading }}</h1>
+    <p class="mt-2 max-w-2xl text-[15px] text-[var(--noc-neutral-300)]">
+      How much do supplement prices change from month to month? We compare the same products with the month before, so
+      new products and the ones that sold out don't move the number. The prices come from the stores' own websites,
+      which we check every day.
+    </p>
+
+    @if (loading()) {
+      <div class="mt-[22px] space-y-3" aria-label="Loading the index">
+        <div class="pa-card pa-skeleton h-[200px]"></div>
+        <div class="pa-card pa-skeleton h-[320px]"></div>
+      </div>
+    } @else if (failed()) {
+      <div class="mx-auto mt-[22px] max-w-md rounded-[14px] bg-[var(--noc-card)] px-6 py-8 text-center shadow-[var(--noc-shadow-sm)]">
+        The index couldn't be loaded right now. Please try again in a moment.
+      </div>
+    } @else if (latest(); as m) {
+      <section class="mt-[22px] rounded-[14px] bg-[var(--noc-card)] p-5 shadow-[var(--noc-shadow-sm)] sm:p-7" aria-labelledby="summary-title">
+        <h2 id="summary-title" class="pa-section-title">{{ monthName(m.month) }}</h2>
+        @if (protein(); as p) {
+          <p class="mt-4 text-[44px] font-semibold leading-none tracking-[-0.04em] sm:text-[56px]">{{ signed(p.changePercent) }}</p>
+          <p class="mt-3 max-w-2xl text-[15px] text-[var(--noc-neutral-300)]">
+            Protein powder prices, compared with {{ previousMonthName(m.month) }}. Of {{ count(p.productCount) }} products from
+            {{ p.brandCount }} brands, {{ oneDecimal(p.risenPercent) }}% went up and {{ oneDecimal(p.fallenPercent) }}% went
+            down; the rest cost the same.
+          </p>
+        }
+        @if (all(); as a) {
+          <p class="mt-2 max-w-2xl text-sm text-[var(--noc-neutral-500)]">
+            All categories together: {{ signed(a.changePercent) }} ({{ count(a.productCount) }} products, {{ a.brandCount }} brands).
+          </p>
+        }
+        @if (m.provisional) {
+          <p class="mt-4 inline-flex items-center gap-2 rounded-full bg-[color-mix(in_srgb,var(--noc-text)_6%,transparent)] px-3 py-1 text-xs text-[var(--noc-neutral-300)]">
+            <i class="ph ph-clock text-sm" aria-hidden="true"></i>Provisional until the month is over. Last computed {{ date(m.computedAt) }}.
+          </p>
+        }
+      </section>
+
+      <section class="mt-[45px]" aria-labelledby="category-title">
+        <h2 id="category-title" class="pa-section-title">By category</h2>
+        <p class="mt-2 max-w-2xl text-sm text-[var(--noc-neutral-300)]">
+          {{ monthName(m.month) }} compared with {{ previousMonthName(m.month) }}. The index sets September 2026 to 100.
+        </p>
+        <div class="mt-4 overflow-x-auto rounded-[14px] bg-[var(--noc-card)] shadow-[var(--noc-shadow-sm)]">
+          <table class="w-full min-w-[620px] text-left text-sm">
+            <thead class="text-xs text-[var(--noc-neutral-500)]">
+              <tr class="border-b border-[var(--noc-divider)]">
+                <th scope="col" class="px-4 py-3 font-medium">Category</th>
+                <th scope="col" class="px-4 py-3 text-right font-medium">Change</th>
+                <th scope="col" class="px-4 py-3 text-right font-medium">Index</th>
+                <th scope="col" class="px-4 py-3 text-right font-medium">Went up / down</th>
+                <th scope="col" class="px-4 py-3 text-right font-medium">Products (brands)</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of m.categories; track c.category) {
+                <tr class="border-b border-[var(--noc-divider)] last:border-0" [class.font-semibold]="c.category === 'all'">
+                  <th scope="row" class="px-4 py-3" [class.font-normal]="c.category !== 'all'">{{ categoryName(c.category) }}</th>
+                  <td class="px-4 py-3 text-right tabular-nums">{{ signed(c.changePercent) }}</td>
+                  <td class="px-4 py-3 text-right tabular-nums">{{ c.index !== null ? oneDecimal(c.index) : '—' }}</td>
+                  <td class="px-4 py-3 text-right tabular-nums text-[var(--noc-neutral-300)]">{{ oneDecimal(c.risenPercent) }}% / {{ oneDecimal(c.fallenPercent) }}%</td>
+                  <td class="px-4 py-3 text-right tabular-nums text-[var(--noc-neutral-300)]">{{ count(c.productCount) }} ({{ c.brandCount }})</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (hasBrokenChain()) {
+          <p class="mt-3 text-xs text-[var(--noc-neutral-500)]">
+            — : in an earlier month there were too few products to compare, so there is no index to continue.
+          </p>
+        }
+      </section>
+
+      @if (m.brands.length > 0) {
+        <section class="mt-[45px]" aria-labelledby="brand-title">
+          <h2 id="brand-title" class="pa-section-title">Brands behind the change</h2>
+          <p class="mt-2 max-w-2xl text-sm text-[var(--noc-neutral-300)]">
+            The brands that moved the total most in {{ monthName(m.month) }}. The end of a sale counts as a rise and the
+            start of one as a fall, so this is not a list of brands that raised their regular prices.
+          </p>
+          <div class="mt-4 overflow-x-auto rounded-[14px] bg-[var(--noc-card)] shadow-[var(--noc-shadow-sm)]">
+            <table class="w-full min-w-[560px] text-left text-sm">
+              <thead class="text-xs text-[var(--noc-neutral-500)]">
+                <tr class="border-b border-[var(--noc-divider)]">
+                  <th scope="col" class="px-4 py-3 font-medium">Brand</th>
+                  <th scope="col" class="px-4 py-3 text-right font-medium">Change</th>
+                  <th scope="col" class="px-4 py-3 text-right font-medium">Products up / down</th>
+                  <th scope="col" class="px-4 py-3 text-right font-medium">Compared</th>
+                  <th scope="col" class="px-4 py-3 text-right font-medium">Part of the total, points</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (b of m.brands; track b.brandName) {
+                  <tr class="border-b border-[var(--noc-divider)] last:border-0">
+                    <th scope="row" class="px-4 py-3 font-normal">
+                      <a [routerLink]="['/brand', brandSlug(b.brandName)]" class="hover:text-[var(--noc-accent)] hover:underline">{{ b.brandName }}</a>
+                    </th>
+                    <td class="px-4 py-3 text-right tabular-nums">{{ signed(b.changePercent, 1) }}</td>
+                    <td class="px-4 py-3 text-right tabular-nums text-[var(--noc-neutral-300)]">{{ b.risenCount }} / {{ b.fallenCount }}</td>
+                    <td class="px-4 py-3 text-right tabular-nums text-[var(--noc-neutral-300)]">{{ b.productCount }}</td>
+                    <td class="px-4 py-3 text-right tabular-nums text-[var(--noc-neutral-300)]">{{ signed(b.effectPoints, 2, '') }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+
+      <section class="mt-[45px]" aria-labelledby="history-title">
+        <h2 id="history-title" class="pa-section-title">Month by month</h2>
+        <div class="mt-4 overflow-x-auto rounded-[14px] bg-[var(--noc-card)] shadow-[var(--noc-shadow-sm)]">
+          <table class="w-full min-w-[620px] text-left text-sm">
+            <thead class="text-xs text-[var(--noc-neutral-500)]">
+              <tr class="border-b border-[var(--noc-divider)]">
+                <th scope="col" class="px-4 py-3 font-medium">Month</th>
+                <th scope="col" class="px-4 py-3 text-right font-medium">All categories</th>
+                <th scope="col" class="px-4 py-3 text-right font-medium">Protein powder</th>
+                <th scope="col" class="px-4 py-3 font-medium">Moved most by</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (h of history(); track h.month) {
+                <tr class="border-b border-[var(--noc-divider)]">
+                  <th scope="row" class="px-4 py-3 font-normal">{{ monthName(h.month) }}@if (h.provisional) { <span class="text-xs text-[var(--noc-neutral-500)]"> (provisional)</span> }</th>
+                  <td class="px-4 py-3 text-right tabular-nums">{{ h.all !== null ? oneDecimal(h.all) : '—' }}</td>
+                  <td class="px-4 py-3 text-right tabular-nums">{{ h.protein !== null ? oneDecimal(h.protein) : '—' }}</td>
+                  <td class="px-4 py-3 text-[var(--noc-neutral-300)]">
+                    @for (b of h.brands; track b.brandName; let last = $last) {<span class="whitespace-nowrap">{{ b.brandName }} {{ signed(b.changePercent, 1) }}</span>{{ last ? '' : ', ' }}}
+                  </td>
+                </tr>
+              }
+              <tr>
+                <th scope="row" class="px-4 py-3 font-normal">{{ monthName(index()!.baseMonth) }} <span class="text-xs text-[var(--noc-neutral-500)]">(base)</span></th>
+                <td class="px-4 py-3 text-right tabular-nums">100.0</td>
+                <td class="px-4 py-3 text-right tabular-nums">100.0</td>
+                <td class="px-4 py-3"></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    } @else {
+      <div class="mx-auto mt-[22px] max-w-md rounded-[14px] bg-[var(--noc-card)] px-6 py-8 text-center shadow-[var(--noc-shadow-sm)]">
+        The first month is being computed. The index is refreshed after every price check and will be here in a few hours.
+      </div>
+    }
+
+    <section class="mt-[45px] max-w-3xl" aria-labelledby="method-title">
+      <h2 id="method-title" class="pa-section-title">How we compute it</h2>
+      <ul class="mt-4 list-disc space-y-2 pl-5 text-sm leading-6 text-[var(--noc-neutral-300)]">
+        <li>A product's price for a day is the lowest one we saw in its store that day. Its price for the month is the median of those days, so a one-day deal doesn't set the month but a sale that runs for weeks does.</li>
+        <li>A product is compared when we saw it on at least 7 different days in both months. Products that joined or left the catalog don't move the number.</li>
+        <li>The change of a category is the geometric mean of its products' price ratios (the Jevons formula, common in official consumer price indexes). Every product has the same weight, because we don't know how many units are sold. The sizes of one product count as one.</li>
+        <li>A single brand never holds more than half of the weight in a category.</li>
+        <li>A size whose price changed more than threefold in a month is left out: most likely the pack changed or the price was misread. The download says how many.</li>
+        <li>A category appears with at least 30 products from 5 brands, a brand with at least 5 products.</li>
+        <li>The base is September 2026, the month we began tracking prices.</li>
+        <li>The current month is provisional and computed again after every price check. Once the month is over the number is final.</li>
+        <li>Prices are the ones on the product page. Coupon codes, subscriptions and shipping are not included.</li>
+      </ul>
+      <p class="mt-4 text-sm text-[var(--noc-neutral-300)]">
+        How we collect prices: <a routerLink="/how-it-works" class="text-[var(--noc-accent)] hover:underline">how it works</a>.
+      </p>
+    </section>
+
+    <section class="mt-[45px] max-w-3xl rounded-[14px] bg-[var(--noc-card)] p-5 shadow-[var(--noc-shadow-sm)] sm:flex sm:items-center sm:justify-between sm:gap-8 sm:p-7" aria-labelledby="download-title">
+      <div class="max-w-xl">
+        <h2 id="download-title" class="text-lg font-semibold">Download the data</h2>
+        <p class="mt-1 text-sm text-[var(--noc-neutral-300)]">
+          Every month and category in one CSV file. CC BY 4.0: free to use in an article, a post or research, with
+          WheyProof named as the source.
+        </p>
+      </div>
+      <a [href]="csvUrl" download class="pa-primary-button mt-4 h-11 shrink-0 px-5 text-sm sm:mt-0">Download CSV<i class="ph ph-download-simple ml-2 text-base" aria-hidden="true"></i></a>
+    </section>
+  </main>
+</div>

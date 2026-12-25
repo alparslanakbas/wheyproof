@@ -9,6 +9,7 @@ import { CategoryPriceStats } from './category-price-stats.model';
 import { Deal } from './deal.model';
 import { HomepageStats } from './homepage-stats.model';
 import { FilterOptions, PagedResult } from './paged-result.model';
+import { PriceIndex } from './price-index';
 import { ProductSparkline } from './product-sparkline.model';
 import { ValuePicks } from './value-pick.model';
 
@@ -66,6 +67,11 @@ export class DealsService {
   /** Season page (/black-friday): store "sales" checked against the 30 days before the discount. */
   getCampaignSummary(): Observable<CampaignSummary> {
     return this.http.get<CampaignSummary>(`${API_BASE_URL}/api/campaign/summary`);
+  }
+
+  /** Monthly price index (/price-index). */
+  getPriceIndex(): Observable<PriceIndex> {
+    return this.http.get<PriceIndex>(`${API_BASE_URL}/api/price-index`);
   }
 
   getStoreDeals(query: DealsQuery): Observable<PagedResult<Deal>> {

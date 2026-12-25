@@ -36,6 +36,12 @@ public sealed record SiteMarket(string Code, string Currency, string CultureName
     public string Country => Code == "UK" ? "GB" : Code;
 
     /// <summary>
+    /// The clock a month starts by in the price index: the shoppers' own. The same zones as the front end's
+    /// <c>MARKET.timeZone</c>.
+    /// </summary>
+    public string TimeZoneId => Code == "UK" ? "Europe/London" : "America/New_York";
+
+    /// <summary>
     /// The configured market. Missing means US, the site that existed first.
     /// An unknown code stops the start-up: guessing a market would scrape the
     /// wrong stores into the wrong database.

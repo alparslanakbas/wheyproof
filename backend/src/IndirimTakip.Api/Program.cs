@@ -351,6 +351,7 @@ app.MapCouponEndpoints(PublicDataCachePolicy);
 app.MapArticleEndpoints(PublicDataCachePolicy);
 app.MapPriceHistoryEndpoints(PublicDataCachePolicy);
 app.MapCampaignEndpoints(PublicDataCachePolicy);
+app.MapPriceIndexEndpoints(PublicDataCachePolicy, adminApiKey);
 app.MapEngagementEndpoints(frontendBaseUrl);
 app.MapStoreRedirectEndpoints();
 app.MapSubscriptionEndpoints(frontendBaseUrl);

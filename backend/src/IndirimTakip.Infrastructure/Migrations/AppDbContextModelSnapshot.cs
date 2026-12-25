@@ -231,6 +231,61 @@ namespace IndirimTakip.Infrastructure.Migrations
                     b.ToTable("PriceHistories");
                 });
 
+            modelBuilder.Entity("IndirimTakip.Core.Entities.PriceIndexMonth", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BrandCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("BrandId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ComputedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ExcludedSizeCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("FallenCount")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsProvisional")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ProductCount")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Ratio")
+                        .HasColumnType("numeric");
+
+                    b.Property<int>("RisenCount")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BrandId");
+
+                    b.HasIndex("Month", "Category", "BrandId")
+                        .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("Month", "Category", "BrandId"), false);
+
+                    b.ToTable("PriceIndexMonths");
+                });
+
             modelBuilder.Entity("IndirimTakip.Core.Entities.Product", b =>
                 {
                     b.Property<int>("Id")
@@ -557,6 +612,16 @@ namespace IndirimTakip.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("IndirimTakip.Core.Entities.PriceIndexMonth", b =>
+                {
+                    b.HasOne("IndirimTakip.Core.Entities.Brand", "Brand")
+                        .WithMany()
+                        .HasForeignKey("BrandId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Brand");
                 });
 
             modelBuilder.Entity("IndirimTakip.Core.Entities.Product", b =>

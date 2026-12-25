@@ -118,6 +118,10 @@ export const routes: Routes = [
     loadComponent: () => import('./black-friday-page/black-friday-page').then((m) => m.BlackFridayPage),
   },
   {
+    path: 'price-index',
+    loadComponent: () => import('./price-index-page/price-index-page').then((m) => m.PriceIndexPage),
+  },
+  {
     // Permanent list: the cheapest creatine by price per pound (US) / kilogram (UK).
     path: 'cheapest-creatine',
     loadComponent: () => import('./cheapest-creatine-page/cheapest-creatine-page').then((m) => m.CheapestCreatinePage),

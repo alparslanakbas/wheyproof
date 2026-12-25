@@ -73,6 +73,17 @@ public class ScrapingBackgroundService(
         await services.GetRequiredService<ProductPageRefresher>()
             .RefreshAsync(cancellationToken);
 
+        // The monthly price index counts pages, so it comes after them, and before the cache so the page shows the
+        // new numbers. It reads two months of prices at most; a failure must not stop the rest of the cycle.
+        try
+        {
+            await services.GetRequiredService<PriceIndexService>().RefreshAsync(DateTimeOffset.UtcNow, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "The price index could not be computed.");
+        }
+
         await services.GetRequiredService<IPublicCacheRefresher>()
             .RefreshAsync(cancellationToken);
 

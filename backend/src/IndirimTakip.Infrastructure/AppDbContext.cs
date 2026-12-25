@@ -16,6 +16,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SecurityEvent> SecurityEvents => Set<SecurityEvent>();
     public DbSet<BackgroundJobRun> BackgroundJobRuns => Set<BackgroundJobRun>();
     public DbSet<AdminOperationFailure> AdminOperationFailures => Set<AdminOperationFailure>();
+    public DbSet<PriceIndexMonth> PriceIndexMonths => Set<PriceIndexMonth>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -173,6 +174,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             // Is basina TEK satir olmali: iki satir olusursa "sirasi geldi mi"
             // sorusu hangisine bakildigina gore farkli cevap verirdi.
             j.HasIndex(x => x.JobName).IsUnique();
+        });
+
+        modelBuilder.Entity<PriceIndexMonth>(e =>
+        {
+            e.Property(x => x.Category).HasMaxLength(64);
+            // One row per month, category and brand: the provisional month is deleted and written again after every
+            // scrape, and with two rows left the page couldn't tell which one counts. The category rows have no brand,
+            // so a null must collide with a null here.
+            e.HasIndex(x => new { x.Month, x.Category, x.BrandId }).IsUnique().AreNullsDistinct(false);
+            e.HasOne(x => x.Brand).WithMany().HasForeignKey(x => x.BrandId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }
