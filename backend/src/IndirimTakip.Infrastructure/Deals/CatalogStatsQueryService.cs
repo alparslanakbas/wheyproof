@@ -1,3 +1,4 @@
+using IndirimTakip.Core.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace IndirimTakip.Infrastructure.Deals;
@@ -71,116 +72,72 @@ public sealed class CatalogStatsQueryService(AppDbContext db)
             .ToList();
     }
 
-    // For the home page's live scraping strip: summary numbers computed live on
-    // every request (the same "not static content, computed from the DB" pattern
-    // as GetBrandComparisonAsync). DiscountCount/ThirtyDayLowCount use the SAME
-    // reference window logic as GetDealsAsync's onlyDiscounted / IsAtThirtyDayLow,
-    // only counted here in one aggregate pass.
-    public async Task<HomepageStatsDto> GetHomepageStatsAsync(int referenceWindowDays = 30, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// What the lists show: products of an active brand that are still being scraped (see StaleThreshold; frozen/ghost
+    /// products are hidden). Their prices are in the summary columns, written after every scrape
+    /// (<see cref="PriceSummaryRefresher"/>).
+    /// </summary>
+    private IQueryable<Product> CurrentProducts()
     {
-        var referenceSince = DateTimeOffset.UtcNow.AddDays(-referenceWindowDays);
-        var useSummary = referenceWindowDays == PriceSummaryRefresher.WindowDays;
         var staleSince = DateTimeOffset.UtcNow.Subtract(DealsQueryService.StaleThreshold);
+        return db.Products.AsNoTracking().Where(p => p.Brand!.IsActive && p.LatestScrapedAt >= staleSince);
+    }
 
-        // Hide frozen/ghost products; see the comment on StaleThreshold.
-        var activeProducts = (
-            from p in db.Products
-            join b in db.Brands on p.BrandId equals b.Id
-            where b.IsActive && p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).Select(ph => ph.ScrapedAt).FirstOrDefault() >= staleSince
-            select p).AsNoTracking();
+    // The same conditions as the lists' discount filter and "30-day low" badge.
+    private static IQueryable<Product> Discounted(IQueryable<Product> products) =>
+        products.Where(p => p.LatestPrice < p.ReferencePrice30);
 
-        var totalProducts = await activeProducts.Select(p => p.PageProductId ?? p.Id).Distinct().CountAsync(cancellationToken);
+    private static IQueryable<Product> AtThirtyDayLow(IQueryable<Product> products) =>
+        products.Where(p => p.LatestPrice <= p.LowestPrice30 && p.LowestPrice30 < p.ReferencePrice30);
 
-        // This used to pull Latest/ReferencePrice/ThirtyDayLowPrice of every active
-        // product into .NET with ToListAsync and count in memory with
-        // rows.Count(...), sending hundreds of rows over the network on every home
-        // page load. statsQuery is now only an IQueryable projection (not yet SQL);
-        // the two CountAsync calls add their own WHERE and let the database count,
-        // so only two integers cross the network.
-        var statsQuery = activeProducts.Select(p => new
-        {
-            PageId = p.PageProductId ?? p.Id,
-            Latest = p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).Select(ph => (decimal?)ph.Price).FirstOrDefault(),
-            // The reference matches the lists: the summary's usual price, or the
-            // window's high when there's no summary yet (see PriceSummaryRefresher).
-            ReferencePrice = (useSummary ? p.ReferencePrice30 : null)
-                ?? p.PriceHistories.Where(ph => ph.ScrapedAt >= referenceSince).Max(ph => (decimal?)ph.Price),
-            ThirtyDayLowPrice = p.PriceHistories.Where(ph => ph.ScrapedAt >= referenceSince).Min(ph => (decimal?)ph.Price),
-        });
+    private static Task<int> CountPagesAsync(IQueryable<Product> products, CancellationToken cancellationToken) =>
+        products.Select(p => p.PageProductId ?? p.Id).Distinct().CountAsync(cancellationToken);
 
-        var discountCount = await statsQuery
-            .Where(r => r.Latest != null && r.ReferencePrice != null && r.Latest < r.ReferencePrice)
-            .Select(r => r.PageId).Distinct().CountAsync(cancellationToken);
-        var thirtyDayLowCount = await statsQuery
-            .Where(r => r.Latest != null && r.ThirtyDayLowPrice != null && r.ReferencePrice != null
-                 && r.Latest <= r.ThirtyDayLowPrice && r.ThirtyDayLowPrice < r.ReferencePrice)
-            .Select(r => r.PageId).Distinct().CountAsync(cancellationToken);
-        var lastScanAt = await db.PriceHistories.MaxAsync(ph => (DateTimeOffset?)ph.ScrapedAt, cancellationToken);
+    // For the home page's live scraping strip: summary numbers counted by the
+    // database on every request; only the numbers cross the network, never rows.
+    //
+    // They used to be looked up in PriceHistories for every product (latest price,
+    // the window's high and low): 3.1 s on the US database and 1.7 s on the UK one
+    // (2026-12-25), and a visitor who met an empty cache waited for it. From the
+    // summary columns it takes about 10 ms.
+    public async Task<HomepageStatsDto> GetHomepageStatsAsync(CancellationToken cancellationToken = default)
+    {
+        var products = CurrentProducts();
 
-        return new HomepageStatsDto(totalProducts, discountCount, thirtyDayLowCount, lastScanAt);
+        return new HomepageStatsDto(
+            await CountPagesAsync(products, cancellationToken),
+            await CountPagesAsync(Discounted(products), cancellationToken),
+            await CountPagesAsync(AtThirtyDayLow(products), cancellationToken),
+            await db.Products.MaxAsync(p => p.LatestScrapedAt, cancellationToken));
     }
 
     // For the brand page's original statistics section built on our own data: the
-    // brand-filtered version of GetHomepageStatsAsync's "only CountAsync, never
-    // pull rows" pattern. Competitor analysis showed brand pages to be the weakest
-    // link (ours and theirs); instead of copied history/mission text about the
-    // brand, it shows real data only we have (discount frequency and depth).
-    // With a category, statistics come ONLY from the brand's products in that
-    // category; that is how brand x category pages get their own data.
+    // brand-filtered version of GetHomepageStatsAsync. Competitor analysis showed
+    // brand pages to be the weakest link (ours and theirs); instead of copied
+    // history/mission text about the brand, it shows real data only we have
+    // (discount frequency and depth). With a category, statistics come ONLY from
+    // the brand's products in that category; that is how brand x category pages
+    // get their own data.
     public async Task<BrandStatsDto> GetBrandStatsAsync(
-        string brandName, int referenceWindowDays = 30, string? category = null, CancellationToken cancellationToken = default)
+        string brandName, string? category = null, CancellationToken cancellationToken = default)
     {
-        var referenceSince = DateTimeOffset.UtcNow.AddDays(-referenceWindowDays);
-        var useSummary = referenceWindowDays == PriceSummaryRefresher.WindowDays;
-        var staleSince = DateTimeOffset.UtcNow.Subtract(DealsQueryService.StaleThreshold);
+        var products = CurrentProducts()
+            .Where(p => p.Brand!.Name == brandName && (category == null || p.Category == category));
 
-        var activeProducts = (
-            from p in db.Products
-            join b in db.Brands on p.BrandId equals b.Id
-            where b.IsActive && b.Name == brandName
-                  && (category == null || p.Category == category)
-                  && p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).Select(ph => ph.ScrapedAt).FirstOrDefault() >= staleSince
-            select p).AsNoTracking();
-
-        var totalProducts = await activeProducts.Select(p => p.PageProductId ?? p.Id).Distinct().CountAsync(cancellationToken);
-
-        var statsQuery = activeProducts.Select(p => new
-        {
-            PageId = p.PageProductId ?? p.Id,
-            Latest = p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).Select(ph => (decimal?)ph.Price).FirstOrDefault(),
-            // The reference matches the lists: the summary's usual price, or the
-            // window's high when there's no summary yet (see PriceSummaryRefresher).
-            ReferencePrice = (useSummary ? p.ReferencePrice30 : null)
-                ?? p.PriceHistories.Where(ph => ph.ScrapedAt >= referenceSince).Max(ph => (decimal?)ph.Price),
-            ThirtyDayLowPrice = p.PriceHistories.Where(ph => ph.ScrapedAt >= referenceSince).Min(ph => (decimal?)ph.Price),
-        });
-
-        var discountedQuery = statsQuery.Where(r => r.Latest != null && r.ReferencePrice != null && r.Latest < r.ReferencePrice);
-        var discountCount = await discountedQuery.Select(r => r.PageId).Distinct().CountAsync(cancellationToken);
+        var totalProducts = await CountPagesAsync(products, cancellationToken);
+        var discountCount = await CountPagesAsync(Discounted(products), cancellationToken);
         var averageDiscountPercent = discountCount > 0
             ? Math.Round(
-                await discountedQuery.AverageAsync(r => (double)((r.ReferencePrice!.Value - r.Latest!.Value) / r.ReferencePrice.Value * 100), cancellationToken),
+                await Discounted(products).AverageAsync(
+                    p => (double)((p.ReferencePrice30!.Value - p.LatestPrice!.Value) / p.ReferencePrice30.Value * 100), cancellationToken),
                 1)
             : (double?)null;
-
-        var thirtyDayLowCount = await statsQuery
-            .Where(r => r.Latest != null && r.ThirtyDayLowPrice != null && r.ReferencePrice != null
-                 && r.Latest <= r.ThirtyDayLowPrice && r.ThirtyDayLowPrice < r.ReferencePrice)
-            .Select(r => r.PageId).Distinct().CountAsync(cancellationToken);
+        var thirtyDayLowCount = await CountPagesAsync(AtThirtyDayLow(products), cancellationToken);
 
         var lastScanAt = totalProducts > 0
-            ? await (from p in db.Products
-                     join b in db.Brands on p.BrandId equals b.Id
-                     where b.Name == brandName
-                     from ph in p.PriceHistories
-                     select (DateTimeOffset?)ph.ScrapedAt)
-                .MaxAsync(cancellationToken)
+            ? await db.Products.Where(p => p.Brand!.Name == brandName).MaxAsync(p => p.LatestScrapedAt, cancellationToken)
             : null;
-
-        var averagePrice = totalProducts > 0
-            ? await statsQuery.Where(r => r.Latest != null)
-                .AverageAsync(r => (decimal?)r.Latest, cancellationToken)
-            : null;
+        var averagePrice = await products.AverageAsync(p => p.LatestPrice, cancellationToken);
 
         return new BrandStatsDto(
             totalProducts, discountCount, thirtyDayLowCount, averageDiscountPercent, lastScanAt,

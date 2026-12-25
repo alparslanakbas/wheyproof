@@ -346,18 +346,8 @@ public partial class DealsQueryService(
             // A scrape between the two queries can take a size out of the filters.
             .Where(card => rows.ContainsKey(card.Id))
             .Select(card => rows[card.Id])
-            .Select(r => new DealRow(
-                r.Product, r.BrandName,
-                // DealRow expects a PriceHistory; the summary branch has no real
-                // row, so one is built from the fields. MapToDealDto reads only
-                // three of them (Price, StoreOldPrice, ScrapedAt).
-                new PriceHistory
-                {
-                    ProductId = r.Product.Id,
-                    Price = r.LatestPrice!.Value,
-                    StoreOldPrice = r.LatestStoreOldPrice,
-                    ScrapedAt = r.LatestScrapedAt!.Value,
-                },
+            .Select(r => Row(
+                r.Product, r.BrandName, r.LatestPrice!.Value, r.LatestStoreOldPrice, r.LatestScrapedAt!.Value,
                 r.ReferencePrice!.Value, r.ThirtyDayLowPrice!.Value))
             .Select(MapToDealDto)
             .Select(deal => sizesOnSale.TryGetValue(deal.PageProductId!.Value, out var all) && all.Count > 1
@@ -367,6 +357,16 @@ public partial class DealsQueryService(
 
         return new PagedResult<DealDto>(items, cards.Count, page, pageSize);
     }
+
+    // DealRow expects a PriceHistory; the summary columns have no real row, so one
+    // is built from the values. MapToDealDto reads only three of its fields
+    // (Price, StoreOldPrice, ScrapedAt).
+    private static DealRow Row(
+        Product product, string brandName, decimal price, decimal? storeOldPrice, DateTimeOffset scrapedAt,
+        decimal referencePrice, decimal thirtyDayLowPrice) =>
+        new(product, brandName,
+            new PriceHistory { ProductId = product.Id, Price = price, StoreOldPrice = storeOldPrice, ScrapedAt = scrapedAt },
+            referencePrice, thirtyDayLowPrice);
 
     // For the watchlist: loads a given set of product ids in one go, without
     // paging or sorting. The scale is small (one person's list rarely exceeds a
@@ -416,11 +416,13 @@ public partial class DealsQueryService(
     //
     // Products without a rating never enter the list: no made-up default rating
     // is produced. Only brands that collect reviews have data.
-    public async Task<IReadOnlyList<DealDto>> GetPreferredProductsAsync(
-        int count, int referenceWindowDays = 30, CancellationToken cancellationToken = default)
+    //
+    // Prices come from the summary columns, as in the lists. Looking them up in
+    // PriceHistories for every rated product took 3.5 s on the US database and
+    // 1.7 s on the UK one (2026-12-25), and the home page waited for it whenever
+    // the cache was empty.
+    public async Task<IReadOnlyList<DealDto>> GetPreferredProductsAsync(int count, CancellationToken cancellationToken = default)
     {
-        var referenceSince = DateTimeOffset.UtcNow.AddDays(-referenceWindowDays);
-        var useSummary = referenceWindowDays == PriceSummaryRefresher.WindowDays;
         var staleSince = DateTimeOffset.UtcNow - StaleThreshold;
 
         var rows = await (
@@ -429,21 +431,13 @@ public partial class DealsQueryService(
             where b.IsActive
                 && p.RatingValue >= MinimumRatingValue
                 && p.RatingCount != null
-            select new
-            {
-                Product = p,
-                BrandName = b.Name,
-                Latest = p.PriceHistories.OrderByDescending(ph => ph.ScrapedAt).FirstOrDefault(),
-                ReferencePrice = (useSummary ? p.ReferencePrice30 : null) ?? p.PriceHistories
-                    .Where(ph => ph.ScrapedAt >= referenceSince)
-                    .Max(ph => (decimal?)ph.Price),
-                ThirtyDayLowPrice = p.PriceHistories
-                    .Where(ph => ph.ScrapedAt >= referenceSince)
-                    .Min(ph => (decimal?)ph.Price),
-            })
-            // Frozen records are hidden here too: featuring a product that is no
-            // longer tracked would be misleading.
-            .Where(r => r.Latest != null && r.Latest.ScrapedAt >= staleSince)
+                // Frozen records are hidden here too: featuring a product that is no
+                // longer tracked would be misleading.
+                && p.LatestScrapedAt >= staleSince
+                && p.LatestPrice != null && p.ReferencePrice30 != null && p.LowestPrice30 != null
+            // Ties below (two sizes at one price, two products with as many reviews) keep this order.
+            orderby p.Id
+            select new { Product = p, BrandName = b.Name })
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
@@ -452,14 +446,13 @@ public partial class DealsQueryService(
         // functions in SQL. This file's established "materialize the query, then
         // shape it" pattern (see the DealRow comment) applies here too.
         var shaped = rows
-            .Where(r => r.ReferencePrice != null && r.ThirtyDayLowPrice != null)
             // Size/flavor variants of one product SHARE the brand's review pool:
             // all four sizes of one product showed the same review count. Listing
             // them all filled the strip with four copies of the same product.
             // Brand + review count groups those variants reliably; the cheapest
             // of each group is taken (the most useful entry point for a visitor).
             .GroupBy(r => (r.Product.BrandId, r.Product.RatingCount))
-            .Select(g => g.OrderBy(r => r.Latest!.Price).First())
+            .Select(g => g.OrderBy(r => r.Product.LatestPrice).First())
             .OrderByDescending(r => r.Product.RatingCount)
             .ThenByDescending(r => r.Product.RatingValue)
             .ToList();
@@ -480,7 +473,7 @@ public partial class DealsQueryService(
             .OrderByDescending(g => g[0].Product.RatingCount)
             .ToList();
 
-        var selected = new List<DealRow>();
+        var selected = new List<DealDto>();
         for (var round = 0; selected.Count < count; round++)
         {
             var addedThisRound = false;
@@ -489,8 +482,10 @@ public partial class DealsQueryService(
                 if (selected.Count >= count) break;
                 if (round >= brandProducts.Count) continue;
 
-                var r = brandProducts[round];
-                selected.Add(new DealRow(r.Product, r.BrandName, r.Latest!, r.ReferencePrice!.Value, r.ThirtyDayLowPrice!.Value));
+                var p = brandProducts[round].Product;
+                selected.Add(MapToDealDto(Row(
+                    p, brandProducts[round].BrandName, p.LatestPrice!.Value, p.LatestStoreOldPrice, p.LatestScrapedAt!.Value,
+                    p.ReferencePrice30!.Value, p.LowestPrice30!.Value)));
                 addedThisRound = true;
             }
 
@@ -498,7 +493,7 @@ public partial class DealsQueryService(
             if (!addedThisRound) break;
         }
 
-        return selected.Select(MapToDealDto).ToList();
+        return selected;
     }
 
     // For brand comparison pages: average current price per category. Not static
