@@ -24,6 +24,12 @@ namespace IndirimTakip.Infrastructure.Deals;
 /// </remarks>
 public sealed class CatalogStatsQueryService(AppDbContext db)
 {
+    /// <summary>
+    /// A brand none of whose products was seen for this long is gone from the stores. Much longer than the 48 hours of
+    /// the lists (StaleThreshold): a store that can't be read for some days must not cost a brand its page.
+    /// </summary>
+    public static readonly TimeSpan BrandGoneAfter = TimeSpan.FromDays(14);
+
     // A light list for building sitemap.xml: no DealDto price calculations, only
     // the id and a lastmod to build URLs. Frozen/ghost products are excluded here
     // too (see StaleThreshold); otherwise the sitemap would keep telling Google to
@@ -173,13 +179,19 @@ public sealed class CatalogStatsQueryService(AppDbContext db)
 
     public async Task<FilterOptionsDto> GetFilterOptionsAsync(CancellationToken cancellationToken = default)
     {
+        // A brand has a page only while a store sells it. 48 of the 206 brand pages on the US site were empty ("No
+        // 226ERS products in this view"), in the sitemap and in the footer of every page (2026-12-25): a retailer was
+        // gone, or had stopped selling the brand. This list decides all of those, and the page of a brand that isn't in
+        // it answers 404.
+        var goneBefore = DateTimeOffset.UtcNow - BrandGoneAfter;
+
         // Distinct: two brand rows with the same name can exist, when two scrapes
         // run at once and both decide "brand missing, create it" (the permanent
         // fix would be a unique index on the name). The same brand must not show
         // up as two chips in the UI.
         var brands = await db.Brands
             .AsNoTracking()
-            .Where(b => b.IsActive)
+            .Where(b => b.IsActive && b.Products.Any(p => p.LatestScrapedAt >= goneBefore))
             .Select(b => b.Name)
             .Distinct()
             .OrderBy(n => n)

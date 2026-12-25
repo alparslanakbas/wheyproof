@@ -104,4 +104,33 @@ public partial class DealsListDatabaseTests
             Assert.Equal(["Stockwise Gone", "Stockwise Here", "Stockwise Unknown"], await Names("price_asc"));
         });
     }
+
+    // The brand list decides which brands have a page, a sitemap entry and a footer link.
+    [DatabaseFact]
+    public async Task A_brand_no_store_sells_anymore_is_not_listed()
+    {
+        Brand Named(string name) => new() { Name = name, BaseUrl = "https://own.example" };
+        var gone = (int)CatalogStatsQueryService.BrandGoneAfter.TotalDays;
+        await WithOwnProducts(
+        [
+            Own(Named("Listed Now"), "Listed Now Whey", 10m),
+            Own(Named("Listed Store Down"), "Listed Store Down Whey", 10m, daysAgo: gone - 1),
+            Own(Named("Listed Long Gone"), "Listed Long Gone Whey", 10m, daysAgo: gone + 1),
+        ], async db =>
+        {
+            var empty = Named("Listed Without Products");
+            db.Brands.Add(empty);
+            await db.SaveChangesAsync();
+            try
+            {
+                var brands = (await new CatalogStatsQueryService(db).GetFilterOptionsAsync()).Brands;
+                Assert.Equal(["Listed Now", "Listed Store Down"], brands.Where(b => b.StartsWith("Listed")));
+            }
+            finally
+            {
+                db.Brands.Remove(empty);
+                await db.SaveChangesAsync();
+            }
+        });
+    }
 }
