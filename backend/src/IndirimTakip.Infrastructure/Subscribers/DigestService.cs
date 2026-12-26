@@ -140,14 +140,15 @@ public class DigestService(
     }
 
     // One query for both the send and the preview, so the preview can't drift
-    // from what subscribers receive.
+    // from what subscribers receive. It reads every real discount, not the first
+    // six: those can all be one brand's (see FeaturedDeals).
     private async Task<IReadOnlyList<DealDto>> FeaturedDealsAsync(CancellationToken cancellationToken)
     {
         var deals = await dealsQuery.GetDealsAsync(
             referenceWindowDays: 30, brands: null, categories: null, sellers: null, search: null,
             minPrice: null, maxPrice: null, onlyDiscounted: true, onlyStoreDiscounted: false,
-            sortBy: null, page: 1, pageSize: FeaturedDealCount, cancellationToken);
-        return deals.Items;
+            sortBy: null, page: 1, pageSize: 1000, cancellationToken);
+        return FeaturedDeals.Pick(deals.Items, FeaturedDealCount);
     }
 
     private static string BuildDealGridHtml(IReadOnlyList<DealDto> deals, string frontendBaseUrl)
