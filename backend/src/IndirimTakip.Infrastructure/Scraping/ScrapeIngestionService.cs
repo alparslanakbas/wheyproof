@@ -221,7 +221,7 @@ public class ScrapeIngestionService(
             // write the brand into the product name, and a brand name containing
             // "protein" made every product look like protein powder.
             var brandForCategory = scraped.BrandName ?? scraper.BrandName;
-            var category = scraped.Category ?? ProductAttributeParser.InferCategory(scraped.Name, brandForCategory);
+            var category = ProductAttributeParser.ChooseCategory(scraped.Category, scraped.Name, brandForCategory);
             var size = ProductAttributeParser.ExtractSize(scraped.Name);
             var flavor = ProductAttributeParser.ExtractFlavor(scraped.Name);
 

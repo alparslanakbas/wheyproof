@@ -460,7 +460,8 @@ export const CATEGORY_GUIDES: Partial<Record<string, CategoryGuide>> = {
       {
         heading: 'What Counts as a Protein Snack?',
         paragraphs: [
-          'The category covers protein bars, cookies, chips and similar snacks. "Healthy" has no standard ' +
+          'The category covers protein bars, cookies, chips and similar snacks, foods such as oats, pancake mixes and ' +
+            'spreads, and shakes that come ready to drink. "Healthy" has no standard ' +
             'definition on a snack wrapper; the nutrition facts panel tells you more than the marketing copy.',
         ],
       },

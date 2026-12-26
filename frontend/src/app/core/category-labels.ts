@@ -11,7 +11,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   'fat-burners': 'Fat Burners',
   'mass-gainers': 'Mass Gainers',
   vitamins: 'Vitamins & Minerals',
-  'protein-snacks': 'Protein Snacks',
+  'protein-snacks': 'Protein Snacks & Drinks',
 };
 
 // Each category page opens with its own short introduction rather than a
@@ -38,5 +38,5 @@ export const CATEGORY_INTROS: Record<string, string> = {
   vitamins:
     'Vitamins and minerals cover everyday nutrition gaps, from multivitamins and fish oil to magnesium, zinc and vitamin D.',
   'protein-snacks':
-    'Protein bars, cookies and chips are a convenient way to add protein between meals. Compare them per gram of protein, not per package.',
+    'Protein bars, cookies, chips, pancake mixes and bottled shakes are a convenient way to add protein between meals. Compare them per gram of protein, not per package.',
 };
