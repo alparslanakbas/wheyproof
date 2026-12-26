@@ -1,4 +1,4 @@
-FROM node:24.19.0-slim AS build
+FROM node:24.24.0-slim AS build
 WORKDIR /src
 
 COPY package.json package-lock.json ./
@@ -10,7 +10,7 @@ COPY . .
 ARG BUILD_SCRIPT=build
 RUN npm run ${BUILD_SCRIPT}
 
-FROM node:24.19.0-slim AS final
+FROM node:24.24.0-slim AS final
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /src/dist/frontend ./dist/frontend
