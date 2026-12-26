@@ -37,7 +37,13 @@ services:
   db:
     # Not alpine on purpose: musl has limited locale support, "C.UTF-8" isn't
     # available there and initdb silently falls back to another locale.
-    image: postgres:18
+    #
+    # The minor version is pinned on purpose: "postgres:18" stayed on the
+    # version of the day it was first pulled (18.6), and pulling it by hand
+    # would have made the next deploy swap the database without a word. An
+    # upgrade is now a commit; the weekly scripts/version-check.py goes red
+    # when this falls behind.
+    image: postgres:18.7
     restart: unless-stopped
     # Site total capped at 1.5 cores / 4 GB (scripts/wheyproof.slice).
     cgroup_parent: wheyproof.slice
