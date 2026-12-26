@@ -32,13 +32,15 @@ public static partial class ProductAttributeParser
     /// "Chocolate Cereal Milk - 2lb", "Impact Whey Protein Milkshake - 30servings".
     /// </summary>
     private static bool IsFoodOrBottledDrink(string name) =>
-        (FoodFormRegex().IsMatch(name) && !DosedFormRegex().IsMatch(name))
+        // Pancake mix is counted in servings too: "Protein Pancakes - 1.2kg (16 servings)".
+        name.TrimStart().StartsWith("protein pancake", StringComparison.Ordinal)
+        || (FoodFormRegex().IsMatch(name) && !DosedFormRegex().IsMatch(name))
         || (BottledDrinkRegex().IsMatch(name) && !DrinkPowderRegex().IsMatch(name));
 
     [GeneratedRegex(
         @"\bprotein\s+(?:oats|oatmeal|porridge|granola|pancakes?|cereal(?!\s*milk)|spreads?|mousse|balls?|(?:moon\s+)?pies?|(?:do|dough)nuts?|rolls?"
         + @"|(?:banana\s+)?bread|snacks?|pasta|noodles?|popcorn|crackers|ice\s+cream)\b"
-        + @"|\b(?:overnight|naked)\s+oats\b|\bpancake\s+mix\b|\bloaded\s+pancakes\b|\bflapjacks?\b|\brice\s+cakes\b|\bmug\s+cake\b|\bcheese\s+crackers\b"
+        + @"|\b(?:overnight|naked)\s+oats\b|\bpancake\s+mix\b|\bloaded\s+pancakes\b|\bflapjacks?\b|\boatbakes?\b|\brice\s+cakes\b|\bmug\s+cake\b|\bcheese\s+crackers\b"
         + @"|\bmuffins\b|\bbiltong\b|\bjerky\b|\bcereal\s+bundle\b|\bsnack\s+box\b|\b(?:nut|offbeat)\s+butter\b|\bpowdered\s+peanut\s+butter\b"
         + @"|^\s*(?:(?:crunchy|smooth|creamy)\s+)?peanut\s+butter\s+(?:-|cups\b)")]
     private static partial Regex FoodFormRegex();
@@ -49,7 +51,7 @@ public static partial class ProductAttributeParser
 
     // Named as a drink, or a shake counted in bottles: "30g Protein Shake", "Protein Shakes - 4 Count Box", "MaxShake 330ml x 12".
     [GeneratedRegex(
-        @"\bprotein\s+(?:sodas?|water|smoothies?|milkshakes)\b|\brtd\b.*\bprotein\b|\bprotein\b.*\brtd\b"
+        @"\bprotein\s+(?:sodas?|water|smoothies?|milkshakes)\b|\bsparkling\s+protein\b|\brtd\b.*\bprotein\b|\bprotein\b.*\brtd\b"
         + @"|\b\d{2}g\b.{0,40}\bprotein\s+(?:milk)?shakes?\b"
         + @"|\b(?:milk|max)?shakes?\b.*(?:\bvariety\s+pack\b|\b\d+\s*(?:x\s*)?(?:\d+\s*)?-?\s?(?:pack|ct|count|bottles?|cartons?|shakes|ml|fl\.?\s?oz)\b)"
         + @"|\bprotein\b.*\bmilk\b.*\bcartons?\b")]
