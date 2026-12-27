@@ -390,10 +390,8 @@ export class DealsList implements OnInit {
       if (search !== this.searchQuery()) {
         this.searchQuery.set(search);
         needsLoad = true;
-        // A search from outside switches to "All": the default tab is store
-        // sales, and a product with no current sale would show an empty list
-        // even though results exist. A tab the visitor picked is kept; this
-        // only runs when a new search arrives in the URL.
+        // A search from outside switches to "All": the default tab is store sales, and a product with no
+        // current sale would show an empty list even though results exist. This page's own box: onSearchChange.
         if (search) this.viewMode.set('all');
       }
 
@@ -547,6 +545,8 @@ export class DealsList implements OnInit {
   }
 
   protected onSearchChange(value: string): void {
+    // A search that starts on the default tab looks at every product; a tab picked after that is kept.
+    if (value.trim() && !this.searchQuery().trim() && this.viewMode() === DEFAULT_VIEW_MODE) this.viewMode.set('all');
     this.searchQuery.set(value);
     if (this.searchDebounceHandle) clearTimeout(this.searchDebounceHandle);
     this.searchDebounceHandle = setTimeout(() => {
@@ -647,16 +647,16 @@ export class DealsList implements OnInit {
     this.syncUrlState(1, false);
   }
 
-  protected clearFilters(): void {
+  protected clearFilters(keepSearch = false): void {
     this.selectedBrands.set(new Set());
     this.selectedSellers.set(new Set());
     this.selectedCategories.set(new Set());
     this.priceMin.set(null);
     this.priceMax.set(null);
-    this.searchQuery.set('');
-    // Sorting is not strictly a filter, but "clear" should bring the whole
-    // list back to its default view; a leftover sort looks like nothing was
-    // cleared.
+    if (keepSearch) this.viewMode.set('all');
+    else this.searchQuery.set('');
+    // Sorting is not strictly a filter, but "clear" should bring the whole list
+    // back to its default view; a leftover sort looks like nothing was cleared.
     this.sortBy.set('');
     this.currentPage.set(1);
     this.load();
