@@ -106,7 +106,7 @@
               @for (coupon of coupons(); track coupon.id) {
                 <div class="flex items-center gap-2 rounded-[8px] border border-dashed border-[var(--noc-accent)] px-3 py-1.5 text-xs">
                   @if (coupon.code) {
-                    <code class="rounded-[6px] px-2 py-0.5 font-mono font-medium text-[var(--noc-accent)]" style="background: var(--noc-accent-800)">{{ coupon.code }}</code>
+                    <code class="rounded-[6px] px-2 py-0.5 font-mono font-medium text-[var(--noc-accent-100)]" style="background: var(--noc-accent-800)">{{ coupon.code }}</code>
                   } @else {
                     <span class="font-medium text-[var(--noc-accent)]">No code needed</span>
                   }
