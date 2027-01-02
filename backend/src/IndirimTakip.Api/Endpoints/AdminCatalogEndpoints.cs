@@ -122,7 +122,11 @@ internal static class AdminCatalogEndpoints
         }).RequireAdminKey(adminApiKey);
 
         // Coupons aren't scraped: they're checked by hand and added here.
-        app.MapPost("/api/dev/coupons", async (CreateCouponRequest request, CouponService coupons, CancellationToken ct) =>
+        //
+        // The coupon and article lists sit in the one-hour output cache too:
+        // without a refresh, a code we've just switched off would still be
+        // shown on the site for up to an hour.
+        app.MapPost("/api/dev/coupons", async (CreateCouponRequest request, CouponService coupons, IPublicCacheRefresher cache, CancellationToken ct) =>
         {
             if (!request.HasExactlyOneTarget)
                 return Results.BadRequest("A coupon must belong to exactly one brand or one seller.");
@@ -133,14 +137,22 @@ internal static class AdminCatalogEndpoints
                 return Results.BadRequest("The coupon description can't be empty.");
 
             var result = await coupons.CreateAsync(request, ct);
-            return result is null ? Results.NotFound($"No brand named '{request.BrandName}'.") : Results.Ok(result);
+            if (result is null)
+                return Results.NotFound($"No brand named '{request.BrandName}'.");
+
+            await cache.RefreshAsync(ct);
+            return Results.Ok(result);
         }).RequireAdminKey(adminApiKey);
 
         // Edits or deactivates a coupon (an expired or wrong one, for example).
-        app.MapPut("/api/dev/coupons/{id:int}", async (int id, UpdateCouponRequest request, CouponService coupons, CancellationToken ct) =>
+        app.MapPut("/api/dev/coupons/{id:int}", async (int id, UpdateCouponRequest request, CouponService coupons, IPublicCacheRefresher cache, CancellationToken ct) =>
         {
             var result = await coupons.UpdateAsync(id, request, ct);
-            return result is null ? Results.NotFound($"Coupon {id} not found.") : Results.Ok(result);
+            if (result is null)
+                return Results.NotFound($"Coupon {id} not found.");
+
+            await cache.RefreshAsync(ct);
+            return Results.Ok(result);
         }).RequireAdminKey(adminApiKey);
 
         // Removes out-of-scope products by hand. Cascade delete removes their
@@ -156,17 +168,25 @@ internal static class AdminCatalogEndpoints
             return Results.Ok();
         }).RequireAdminKey(adminApiKey);
 
-        app.MapPost("/api/dev/articles", async (CreateArticleRequest request, ArticleService articles, CancellationToken ct) =>
+        app.MapPost("/api/dev/articles", async (CreateArticleRequest request, ArticleService articles, IPublicCacheRefresher cache, CancellationToken ct) =>
         {
             var result = await articles.CreateAsync(request, ct);
-            return result is null ? Results.Conflict($"The slug '{request.Slug}' is already taken.") : Results.Ok(result);
+            if (result is null)
+                return Results.Conflict($"The slug '{request.Slug}' is already taken.");
+
+            await cache.RefreshAsync(ct);
+            return Results.Ok(result);
         }).RequireAdminKey(adminApiKey);
 
         // Edits an existing article; a partial update, fields not sent stay as they are.
-        app.MapPut("/api/dev/articles/{slug}", async (string slug, UpdateArticleRequest request, ArticleService articles, CancellationToken ct) =>
+        app.MapPut("/api/dev/articles/{slug}", async (string slug, UpdateArticleRequest request, ArticleService articles, IPublicCacheRefresher cache, CancellationToken ct) =>
         {
             var result = await articles.UpdateAsync(slug, request, ct);
-            return result is null ? Results.NotFound($"No article with slug '{slug}'.") : Results.Ok(result);
+            if (result is null)
+                return Results.NotFound($"No article with slug '{slug}'.");
+
+            await cache.RefreshAsync(ct);
+            return Results.Ok(result);
         }).RequireAdminKey(adminApiKey);
 
         // Description backfill runs automatically in
