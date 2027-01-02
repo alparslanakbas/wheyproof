@@ -58,7 +58,7 @@
                    assessment; the tooltip says so. -->
               <span
                 class="pa-preferred-rating"
-                [title]="'Customer rating on ' + product.brandName + '\'s site: ' + (product.ratingValue | number: '1.1-2') + ' out of 5, ' + (product.ratingCount | number) + ' reviews'"
+                [title]="'Customer rating on ' + (product.seller ?? product.brandName) + ': ' + (product.ratingValue | number: '1.1-2') + ' out of 5, ' + (product.ratingCount | number) + ' reviews'"
               >
                 <i class="ph-fill ph-star" aria-hidden="true"></i>
                 <span>{{ product.ratingValue | number: '1.1-2' }}</span>

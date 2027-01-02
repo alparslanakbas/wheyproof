@@ -86,7 +86,7 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
   },
   {
     question: 'How often are prices updated?',
-    answer: 'The stores we track are checked automatically four times a day, and prices update as they change.',
+    answer: 'Every store we track is checked automatically every day, most of them four times a day, and prices update as they change.',
   },
   {
     question: 'Do I buy the product from WheyProof?',

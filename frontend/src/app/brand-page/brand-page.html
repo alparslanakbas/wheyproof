@@ -31,22 +31,22 @@
             } @else {
               <h1 class="text-[38px] font-medium tracking-[-0.03em] sm:text-[42px]">{{ brandName() }} {{ fixedCategoryLabel() }} Prices</h1>
               <p class="mt-2 max-w-2xl text-[15px] text-[var(--noc-neutral-300)]">
-                {{ totalCount() | number }} {{ brandName() }} {{ fixedCategoryLabel().toLowerCase() }} products, with prices checked four
-                times a day. Discount labels are based on the price history we collect, not on the brand's claims.
+                {{ totalCount() | number }} {{ brandName() }} {{ fixedCategoryLabel().toLowerCase() }} products, with prices checked every
+                day. Discount labels are based on the price history we collect, not on the brand's claims.
               </p>
             }
           } @else {
             @if (retailerView()) {
               <h1 class="text-[38px] font-medium tracking-[-0.03em] sm:text-[42px]">{{ brandName() }} Prices at Retailers</h1>
               <p class="mt-2 max-w-2xl text-[15px] text-[var(--noc-neutral-300)]">
-                {{ totalCount() | number }} retailer listings for {{ brandName() }}, with prices checked four times a day. For prices on
+                {{ totalCount() | number }} retailer listings for {{ brandName() }}, with prices checked every day. For prices on
                 the brand's own site, see the
                 <a [routerLink]="[]" [queryParams]="{ seller: null, page: null }" queryParamsHandling="merge" class="text-[var(--noc-accent)] hover:underline">brand page</a>.
               </p>
             } @else {
               <h1 class="text-[38px] font-medium tracking-[-0.03em] sm:text-[42px]">{{ brandName() }} {{ hasCode() ? 'Coupon Codes' : 'Prices' }} and Deals</h1>
               <p class="mt-2 max-w-2xl text-[15px] text-[var(--noc-neutral-300)]">
-                {{ totalCount() | number }} products, checked four times a day. We track {{ brandName() }} prices continuously; the
+                {{ totalCount() | number }} products, checked every day. We track {{ brandName() }} prices continuously; the
                 discounts shown rest on the price history we collect, not on the brand's claims.
               </p>
             }

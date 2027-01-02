@@ -53,7 +53,7 @@ export function buildBrandCategoryFaqs(input: BrandCategoryFaqInput): FaqItem[] 
   if (productCount) {
     faqs.push({
       question: `How many ${brandName} ${lower} products do you track?`,
-      answer: `We currently track ${productCount} ${lower} products from ${brandName} and record each price four times a day. When the brand removes a product from its catalog we stop listing it, but we keep the price history it built up.`,
+      answer: `We currently track ${productCount} ${lower} products from ${brandName} and record each price every day. When the brand removes a product from its catalog we stop listing it, but we keep the price history it built up.`,
     });
   }
 
@@ -67,7 +67,7 @@ export function buildBrandCategoryFaqs(input: BrandCategoryFaqInput): FaqItem[] 
   faqs.push({
     question: `Are these ${lower} prices up to date?`,
     answer:
-      'We collect prices from the store\'s own site four times a day, and every product card shows when it was last checked. The final price is the one at the store\'s checkout, where shipping, promotion terms or cart discounts can change the details.',
+      'We collect prices from the store\'s own site every day, for most stores four times a day, and every product card shows when it was last checked. The final price is the one at the store\'s checkout, where shipping, promotion terms or cart discounts can change the details.',
   });
 
   return faqs;
@@ -82,8 +82,8 @@ export function buildBrandFaqs(input: BrandFaqInput): FaqItem[] {
     : `We have none we could verify right now. We check codes by hand and would rather leave the page without one than list a code that fails at checkout. What we can show is when a ${brandName} price really drops, measured against the price history we collect.`;
 
   const trackingAnswer = totalProducts
-    ? `We check ${totalProducts} products from ${brandName} four times a day and record the price on every check, so we see a price drop without waiting for the brand to announce it.`
-    : `We check ${brandName} products four times a day and record the price on every check, so we see a price drop without waiting for the brand to announce it.`;
+    ? `We check ${totalProducts} products from ${brandName} every day and record the price on every check, so we see a price drop without waiting for the brand to announce it.`
+    : `We check ${brandName} products every day and record the price on every check, so we see a price drop without waiting for the brand to announce it.`;
 
   const topCategory = topCategoryLabel ? `The category where we track the most ${brandName} products is ${topCategoryLabel.toLowerCase()}.` : '';
   const depthAnswer = averageDiscountPercent
