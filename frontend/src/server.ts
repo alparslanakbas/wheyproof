@@ -127,6 +127,7 @@ interface FilterOptions {
 interface ArticleSitemapEntry {
   slug: string;
   publishedAt: string;
+  updatedAt: string | null;
 }
 
 interface BrandCategoryPair {
@@ -277,13 +278,15 @@ async function sitemapParts(origin: string): Promise<Record<SitemapPart, Sitemap
 
   // Guides: informational content, as important as product and category
   // pages (0.7).
-  const indexedArticles = articles.filter((a) => isHealthPageIndexed(`/guides/${a.slug}`));
+  const indexedArticles = articles
+    .filter((a) => isHealthPageIndexed(`/guides/${a.slug}`))
+    .map((a) => ({ slug: a.slug, changedAt: a.updatedAt ?? a.publishedAt }));
   const articleUrls =
     `<url><loc>${origin}/guides</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>` +
     indexedArticles
       .map(
         (a) =>
-          `<url><loc>${origin}/guides/${a.slug}</loc><lastmod>${new Date(a.publishedAt).toISOString()}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>`,
+          `<url><loc>${origin}/guides/${a.slug}</loc><lastmod>${new Date(a.changedAt).toISOString()}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>`,
       )
       .join('');
 
@@ -293,7 +296,7 @@ async function sitemapParts(origin: string): Promise<Record<SitemapPart, Sitemap
     'brand-categories': { urls: brandCategoryUrls, lastmod: null },
     categories: { urls: categoryUrls, lastmod: null },
     comparisons: { urls: comparisonUrls, lastmod: null },
-    guides: { urls: articleUrls, lastmod: newest(indexedArticles.map((a) => a.publishedAt)) },
+    guides: { urls: articleUrls, lastmod: newest(indexedArticles.map((a) => a.changedAt)) },
     pages: { urls: `<url><loc>${origin}/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>` + legalUrls + healthUrls, lastmod: null },
   };
 }

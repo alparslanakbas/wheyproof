@@ -6,8 +6,9 @@ namespace IndirimTakip.Infrastructure.Articles;
 public record CreateArticleRequest(string Title, string Slug, string Summary, string Body, string? CoverImageUrl);
 
 // For editing an existing article (e.g. expanding it). Slug/PublishedAt don't
-// change; only the content fields can be updated.
-public record UpdateArticleRequest(string? Title, string? Summary, string? Body, string? CoverImageUrl);
+// change; only the content fields can be updated. A change stamps UpdatedAt with
+// the current time; send UpdatedAt to keep the old date (a typo fix is not news).
+public record UpdateArticleRequest(string? Title, string? Summary, string? Body, string? CoverImageUrl, DateTimeOffset? UpdatedAt = null);
 
 public class ArticleService(AppDbContext db)
 {
@@ -16,7 +17,7 @@ public class ArticleService(AppDbContext db)
         return await db.Articles
             .Where(a => a.IsPublished)
             .OrderByDescending(a => a.PublishedAt)
-            .Select(a => new ArticleSummaryDto(a.Id, a.Title, a.Slug, a.Summary, a.CoverImageUrl, a.PublishedAt))
+            .Select(a => new ArticleSummaryDto(a.Id, a.Title, a.Slug, a.Summary, a.CoverImageUrl, a.PublishedAt, a.UpdatedAt))
             .ToListAsync(cancellationToken);
     }
 
@@ -26,7 +27,7 @@ public class ArticleService(AppDbContext db)
         if (article is null)
             return null;
 
-        return new ArticleDto(article.Id, article.Title, article.Slug, article.Summary, article.Body, article.CoverImageUrl, article.PublishedAt);
+        return ToDto(article);
     }
 
     public async Task<ArticleDto?> CreateAsync(CreateArticleRequest request, CancellationToken cancellationToken = default)
@@ -48,7 +49,7 @@ public class ArticleService(AppDbContext db)
         db.Articles.Add(article);
         await db.SaveChangesAsync(cancellationToken);
 
-        return new ArticleDto(article.Id, article.Title, article.Slug, article.Summary, article.Body, article.CoverImageUrl, article.PublishedAt);
+        return ToDto(article);
     }
 
     public async Task<ArticleDto?> UpdateAsync(string slug, UpdateArticleRequest request, CancellationToken cancellationToken = default)
@@ -62,8 +63,17 @@ public class ArticleService(AppDbContext db)
         if (request.Body is not null) article.Body = request.Body;
         if (request.CoverImageUrl is not null) article.CoverImageUrl = request.CoverImageUrl;
 
+        // Sending the same text again is not an update: the entry stays unmodified.
+        if (request.UpdatedAt is { } updatedAt)
+            article.UpdatedAt = updatedAt.ToUniversalTime();
+        else if (db.Entry(article).State == EntityState.Modified)
+            article.UpdatedAt = DateTimeOffset.UtcNow;
+
         await db.SaveChangesAsync(cancellationToken);
 
-        return new ArticleDto(article.Id, article.Title, article.Slug, article.Summary, article.Body, article.CoverImageUrl, article.PublishedAt);
+        return ToDto(article);
     }
+
+    private static ArticleDto ToDto(Article a) =>
+        new(a.Id, a.Title, a.Slug, a.Summary, a.Body, a.CoverImageUrl, a.PublishedAt, a.UpdatedAt);
 }

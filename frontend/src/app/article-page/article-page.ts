@@ -1,14 +1,14 @@
-import { DOCUMENT, DatePipe } from '@angular/common';
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
+import { formatArticleDate } from '../core/article-date';
 import { Article } from '../core/article.model';
 import { ArticlesService } from '../core/articles.service';
 import { buildBreadcrumbJsonLd } from '../core/breadcrumb';
 import { canonicalOrigin } from '../core/canonical-link';
 import { isHealthPageIndexed } from '../core/health-pages';
-import { MARKET } from '../core/market';
 import { showNotFound } from '../core/not-found-navigation';
 import { PageMetaService, upsertJsonLdScript } from '../core/page-meta.service';
 import { FOUNDER, SITE_NAME } from '../core/site-identity';
@@ -17,7 +17,7 @@ import { SiteHeader } from '../site-header/site-header';
 
 @Component({
   selector: 'app-article-page',
-  imports: [RouterLink, DatePipe, SiteHeader],
+  imports: [RouterLink, SiteHeader],
   templateUrl: './article-page.html',
 })
 export class ArticlePage implements OnInit {
@@ -31,7 +31,7 @@ export class ArticlePage implements OnInit {
 
   protected readonly article = signal<Article | null>(null);
   protected readonly loading = signal(true);
-  protected readonly timeZone = MARKET.timeZone;
+  protected readonly formatArticleDate = formatArticleDate;
 
   ngOnInit(): void {
     this.route.paramMap.subscribe((params) => {
@@ -81,10 +81,12 @@ export class ArticlePage implements OnInit {
       headline: article.title,
       description: article.summary,
       datePublished: article.publishedAt,
+      // Only when the text really changed after publishing; no date is made up.
+      ...(article.updatedAt ? { dateModified: article.updatedAt } : {}),
       ...(article.coverImageUrl ? { image: article.coverImageUrl } : {}),
       author: { '@type': 'Person', name: FOUNDER.name, url: FOUNDER.blogUrl },
       // Logo: the same 512 px icon as the Organization schema (Google lists it as recommended; SEO
-      // audit, item 9). No dateModified: articles keep no updated date, and none is made up.
+      // audit, item 9).
       publisher: {
         '@type': 'Organization',
         name: SITE_NAME,

@@ -76,7 +76,30 @@ public class ArticleContentTests
         Assert.Equal("Sample Title", article.Title);
         Assert.Equal("A short summary: with a colon inside.", article.Summary);
         Assert.Equal(new DateTimeOffset(2026, 9, 12, 9, 0, 0, TimeSpan.Zero), article.PublishedAt);
+        Assert.Null(article.UpdatedAt);
         Assert.Equal("<p>Body text.</p>", article.Body);
+    }
+
+    [Fact]
+    public void Parse_reads_the_optional_updated_date()
+    {
+        var article = ArticleSeeder.Parse("sample", """
+            <!--
+            title: Sample Title
+            summary: A short summary.
+            published: 2026-09-12T09:00:00Z
+            updated: 2027-01-02T01:01:36Z
+            -->
+            <p>Body text.</p>
+            """);
+
+        Assert.Equal(new DateTimeOffset(2027, 1, 2, 1, 1, 36, TimeSpan.Zero), article.UpdatedAt);
+    }
+
+    [Fact]
+    public void No_embedded_article_was_updated_before_it_was_published()
+    {
+        Assert.All(ArticleSeeder.LoadEmbedded(), a => Assert.True(a.UpdatedAt is null || a.UpdatedAt > a.PublishedAt, a.Slug));
     }
 
     [Fact]

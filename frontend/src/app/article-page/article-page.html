@@ -8,7 +8,13 @@
       <a routerLink="/guides" class="mb-4 inline-block text-xs font-medium text-[var(--noc-neutral-500)] hover:text-[var(--noc-accent)]">← Guides</a>
 
       <h1 class="text-[32px] font-medium tracking-[-0.03em] sm:text-[36px]">{{ a.title }}</h1>
-      <p class="mt-2 text-xs text-[var(--noc-neutral-500)]">{{ a.publishedAt | date: 'MMMM d, y' : timeZone }}</p>
+      <p class="mt-2 text-xs text-[var(--noc-neutral-500)]">
+        @if (a.updatedAt) {
+          Published {{ formatArticleDate(a.publishedAt) }}, updated {{ formatArticleDate(a.updatedAt) }}
+        } @else {
+          {{ formatArticleDate(a.publishedAt) }}
+        }
+      </p>
 
       @if (a.coverImageUrl) {
         <div class="mt-6 aspect-[2/1] overflow-hidden rounded-[14px] bg-[color-mix(in_srgb,var(--noc-text)_5%,transparent)]">

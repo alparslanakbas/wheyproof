@@ -2,9 +2,9 @@ import { DOCUMENT } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { formatArticleDate } from '../core/article-date';
 import { ArticleSummary } from '../core/article.model';
 import { ArticlesService } from '../core/articles.service';
-import { MARKET } from '../core/market';
 import { buildBreadcrumbJsonLd } from '../core/breadcrumb';
 import { PageMetaService, upsertJsonLdScript } from '../core/page-meta.service';
 import { normalizeSearchText } from '../core/search-normalize';
@@ -68,6 +68,7 @@ export class ArticleListPage implements OnInit {
 
   protected readonly hasSearch = computed(() => this.searchQuery().trim().length > 0);
   protected readonly featuredArticles = computed(() => this.articles().slice(0, 3));
+  protected readonly formatArticleDate = formatArticleDate;
   protected readonly topicColumns = computed(() => {
     const remaining = this.articles().slice(3);
     const middle = Math.ceil(remaining.length / 2);
@@ -129,15 +130,6 @@ export class ArticleListPage implements OnInit {
 
   protected clearSearch(): void {
     this.searchQuery.set('');
-  }
-
-  protected formatArticleDate(value: string): string {
-    return new Intl.DateTimeFormat(MARKET.locale, {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: MARKET.timeZone,
-    }).format(new Date(value));
   }
 
   protected articleIconClass(article: ArticleSummary): string {

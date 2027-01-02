@@ -23,10 +23,10 @@ public static class ArticleSeeder
 {
     private const string ResourcePrefix = "articles/";
 
-    // <!-- title: ... / summary: ... / published: ... --> at the top of the file.
+    // <!-- title: ... / summary: ... / published: ... / updated: ... (optional) --> at the top of the file.
     private static readonly Regex Header = new(@"\A\s*<!--(?<meta>.*?)-->", RegexOptions.Singleline);
 
-    public record SeedArticle(string Slug, string Title, string Summary, DateTimeOffset PublishedAt, string Body);
+    public record SeedArticle(string Slug, string Title, string Summary, DateTimeOffset PublishedAt, DateTimeOffset? UpdatedAt, string Body);
 
     /// <summary>Parses one content file. Throws on a missing or malformed header.</summary>
     public static SeedArticle Parse(string slug, string content)
@@ -48,6 +48,9 @@ public static class ArticleSeeder
                 ? value
                 : throw new FormatException($"Article '{slug}' is missing '{key}'.");
 
+        static DateTimeOffset Date(string value) =>
+            DateTimeOffset.Parse(value, System.Globalization.CultureInfo.InvariantCulture).ToUniversalTime();
+
         var body = content[(match.Index + match.Length)..].Trim();
         if (body.Length == 0)
             throw new FormatException($"Article '{slug}' has an empty body.");
@@ -56,7 +59,8 @@ public static class ArticleSeeder
             slug,
             Required("title"),
             Required("summary"),
-            DateTimeOffset.Parse(Required("published"), System.Globalization.CultureInfo.InvariantCulture).ToUniversalTime(),
+            Date(Required("published")),
+            meta.TryGetValue("updated", out var updated) ? Date(updated) : null,
             body);
     }
 
@@ -92,6 +96,7 @@ public static class ArticleSeeder
                 Summary = article.Summary,
                 Body = article.Body,
                 PublishedAt = article.PublishedAt,
+                UpdatedAt = article.UpdatedAt,
                 IsPublished = true,
             });
             added++;

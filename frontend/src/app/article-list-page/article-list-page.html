@@ -68,7 +68,7 @@
               <a [routerLink]="['/guides', article.slug]" [attr.data-tone]="articleTone(article)">
                 <span class="pa-guide-icon-well" aria-hidden="true"><i [class]="'ph ' + articleIconClass(article)"></i></span>
                 <span class="pa-guide-search-result-copy"><strong>{{ article.title }}</strong><small>{{ article.summary }}</small></span>
-                <span class="pa-guide-search-result-date">{{ formatArticleDate(article.publishedAt) }}</span>
+                <span class="pa-guide-search-result-date">{{ formatArticleDate(article.updatedAt ?? article.publishedAt) }}</span>
                 <i class="ph ph-arrow-right" aria-hidden="true"></i>
               </a>
             }
@@ -113,7 +113,7 @@
             <a [routerLink]="['/guides', article.slug]" [class.is-featured]="i === 0" [attr.data-tone]="articleTone(article)">
               <span class="pa-guide-icon-well" aria-hidden="true"><i [class]="'ph ' + articleIconClass(article)"></i></span>
               <span class="pa-guide-recent-copy"><strong>{{ article.title }}</strong><small>{{ article.summary }}</small></span>
-              <span class="pa-guide-recent-date"><i class="ph ph-calendar-blank" aria-hidden="true"></i>{{ formatArticleDate(article.publishedAt) }}</span>
+              <span class="pa-guide-recent-date"><i class="ph ph-calendar-blank" aria-hidden="true"></i>{{ formatArticleDate(article.updatedAt ?? article.publishedAt) }}</span>
               <i class="ph ph-arrow-right" aria-hidden="true"></i>
             </a>
           }

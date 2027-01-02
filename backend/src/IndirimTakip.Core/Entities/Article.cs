@@ -14,5 +14,8 @@ public class Article
     public required string Body { get; set; }
     public string? CoverImageUrl { get; set; }
     public DateTimeOffset PublishedAt { get; set; }
+    // When the content last changed; null = never since publishing. Search engines
+    // read it (sitemap lastmod, dateModified), so only a real change sets it.
+    public DateTimeOffset? UpdatedAt { get; set; }
     public bool IsPublished { get; set; } = true;
 }
