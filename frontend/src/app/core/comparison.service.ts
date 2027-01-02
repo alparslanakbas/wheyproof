@@ -42,7 +42,7 @@ const MAX_SLOTS = 2;
 
 // The selection lives in localStorage, so picking a product on the home page
 // and moving to a category page keeps it. The same SSR-safe pattern as
-// ThemeService/CookieConsentService.
+// ThemeService.
 @Injectable({ providedIn: 'root' })
 export class ComparisonService {
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));

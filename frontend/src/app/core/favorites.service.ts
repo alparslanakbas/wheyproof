@@ -10,7 +10,7 @@ const TOKEN_KEY = 'favorites-token';
 
 // A watchlist with no account or login: the token the backend returns on the
 // first add is kept in localStorage and sent with later requests (the same
-// SSR-safe pattern as ThemeService/CookieConsentService).
+// SSR-safe pattern as ThemeService).
 @Injectable({ providedIn: 'root' })
 export class FavoritesService {
   private readonly http = inject(HttpClient);

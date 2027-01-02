@@ -17,7 +17,7 @@ export class CookiePolicyPage implements OnInit {
   ngOnInit(): void {
     this.pageMeta.set({
       title: `Cookie Policy | ${SITE_NAME}`,
-      description: `Which cookies and local storage ${SITE_NAME} uses, and when we'd ask for your permission, explained plainly.`,
+      description: `${SITE_NAME} sets no cookies of its own and shows no ads. What stays in your browser, why, and how to clear it.`,
       canonicalPath: '/cookies',
     });
   }

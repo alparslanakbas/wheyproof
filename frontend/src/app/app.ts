@@ -13,7 +13,6 @@ import { upsertJsonLdScript } from './core/page-meta.service';
 import { MARKET } from './core/market';
 import { FOUNDER, SITE_NAME } from './core/site-identity';
 import { ComparisonBar } from './comparison-bar/comparison-bar';
-import { CookieConsentBanner } from './cookie-consent-banner/cookie-consent-banner';
 import { MobileTabBar } from './mobile-tab-bar/mobile-tab-bar';
 import { NewsletterSignup } from './newsletter-signup/newsletter-signup';
 import { EditionSwitcher } from './edition-switcher/edition-switcher';
@@ -33,7 +32,7 @@ function leafComponent(snapshot: ActivatedRouteSnapshot): unknown {
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, NewsletterSignup, CookieConsentBanner, MobileTabBar, ComparisonBar, UpdateBanner, EditionSwitcher],
+  imports: [RouterOutlet, RouterLink, NewsletterSignup, MobileTabBar, ComparisonBar, UpdateBanner, EditionSwitcher],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -54,9 +53,9 @@ export class App implements OnInit {
   protected readonly showFooterBrands = signal(true);
 
   /**
-   * On the admin panel the site shell (footer, cookie banner, comparison
-   * bar, mobile tabs) is hidden: it is a tool screen, not a visitor page,
-   * and marketing chrome only takes up space there.
+   * On the admin panel the site shell (footer, comparison bar, mobile tabs)
+   * is hidden: it is a tool screen, not a visitor page, and marketing chrome
+   * only takes up space there.
    */
   protected readonly adminPage = signal(false);
 

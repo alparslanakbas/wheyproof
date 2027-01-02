@@ -1,6 +1,6 @@
 @if (comparison.slots().length > 0) {
   <!-- On mobile it sits ABOVE the bottom tab bar, on desktop at the very
-       bottom of the page; the same positioning as the cookie banner. -->
+       bottom of the page. -->
   <div class="noc-shell fixed bottom-[66px] left-0 right-0 z-40 px-3 pb-3 sm:bottom-0 sm:px-6">
     <div class="pa-card mx-auto flex max-w-[1380px] items-center gap-3 px-4 py-3 shadow-[var(--noc-shadow-lg)]">
       <span class="hidden items-center gap-2 text-xs font-bold sm:flex"><i class="ph ph-scales text-lg text-[var(--noc-accent)]" aria-hidden="true"></i>Compare <span class="font-normal text-[var(--noc-neutral-500)]">({{ comparison.slots().length }}/2)</span></span>
